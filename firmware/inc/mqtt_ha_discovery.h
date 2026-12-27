@@ -63,5 +63,7 @@ int mqtt_ha_format_overfill_threshold_g_config(char *buf,
                                                const char *device_id);
 
 void mqtt_ha_discovery_schedule(const char *device_id);
+/* Enqueue pending discovery configs while the outbox has headroom. */
+void mqtt_ha_discovery_pump(void);
 
 #endif /* MQTT_HA_DISCOVERY_H */

@@ -26,6 +26,8 @@
 #include "mqtt_config.h"
 #include "mqtt_feed_mode.h"
 #include "mqtt_feed_overfill.h"
+#include "mqtt_feed_daily.h"
+#include "mqtt_ha_discovery.h"
 #include "mqtt_battery.h"
 #include "mqtt_battery_voltage.h"
 #include "mqtt_dispense_event.h"
@@ -335,6 +337,7 @@ static port_err_t mqtt_client_do_connect(void)
     mqtt_config_set_device_id(s_device_id);
     mqtt_feed_mode_set_device_id(s_device_id);
     mqtt_feed_overfill_set_device_id(s_device_id);
+    mqtt_feed_daily_set_device_id(s_device_id);
     mqtt_timezone_set_device_id(s_device_id);
 
     {
@@ -455,6 +458,7 @@ uint32_t mqtt_client_step(void)
     if (!s_connect_pending && !s_connect_worker_running && mqtt->is_connected()) {
         mqtt_adapter_yield(50);
         (void)mqtt_outbox_drain_one(mqtt);
+        mqtt_ha_discovery_pump();
         (void)mqtt_schedule_drain(mqtt);
         mqtt_adapter_yield(250);
         delay_ms = 250;
@@ -478,6 +482,7 @@ uint32_t mqtt_client_step(void)
         s_connect_busy = false;
         mqtt_adapter_yield(50);
         (void)mqtt_outbox_drain_one(mqtt);
+        mqtt_ha_discovery_pump();
         (void)mqtt_schedule_drain(mqtt);
         mqtt_adapter_yield(250);
         delay_ms = 250;
@@ -598,6 +603,7 @@ void mqtt_client_test_set_device_id(const char *device_id)
     mqtt_config_set_device_id(s_device_id);
     mqtt_feed_mode_set_device_id(s_device_id);
     mqtt_feed_overfill_set_device_id(s_device_id);
+    mqtt_feed_daily_set_device_id(s_device_id);
 }
 
 bool mqtt_client_test_is_suspended(void)

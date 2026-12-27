@@ -304,3 +304,37 @@ bool feed_config_overfill_threshold_g_set(uint8_t threshold_g)
     (void)snprintf(buf, sizeof(buf), "%u", (unsigned)threshold_g);
     return cfg->write(CONFIG_GROUP_FEED, CONFIG_KEY_OVERFILL_THRESHOLD_G, buf) == PORT_OK;
 }
+
+bool feed_config_daily_norm_enabled_get(void)
+{
+    const config_port_t *cfg = config_port_get();
+    char buf[8];
+    bool enabled = false;
+
+    if (cfg == NULL) {
+        return false;
+    }
+
+    if (cfg->read(CONFIG_GROUP_FEED, CONFIG_KEY_DAILY_NORM_ENABLED, buf, sizeof(buf)) != PORT_OK) {
+        return false;
+    }
+
+    if (!parse_bool(buf, &enabled)) {
+        return false;
+    }
+
+    return enabled;
+}
+
+bool feed_config_daily_norm_enabled_set(bool enabled)
+{
+    const config_port_t *cfg = config_port_get();
+
+    if (cfg == NULL) {
+        return false;
+    }
+
+    return cfg->write(CONFIG_GROUP_FEED,
+                      CONFIG_KEY_DAILY_NORM_ENABLED,
+                      enabled ? "1" : "0") == PORT_OK;
+}

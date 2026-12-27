@@ -898,3 +898,33 @@ void schedule_test_reset(void)
     s_changed_fn = NULL;
     s_fire_fn = NULL;
 }
+
+void schedule_planned_grams(uint8_t wday_mon0,
+                            uint16_t upto_min,
+                            uint16_t *through_out,
+                            uint16_t *total_out)
+{
+    uint16_t through = 0u;
+    uint16_t total = 0u;
+    size_t i;
+
+    for (i = 0; i < s_slot_count; i++) {
+        const schedule_slot_config_t *cfg = &s_slots[i].cfg;
+
+        if (!cfg->enabled || !schedule_slot_applies_today(cfg, wday_mon0)) {
+            continue;
+        }
+
+        total = (uint16_t)(total + cfg->g);
+        if (schedule_minutes(cfg->hour, cfg->min) <= upto_min) {
+            through = (uint16_t)(through + cfg->g);
+        }
+    }
+
+    if (through_out != NULL) {
+        *through_out = through;
+    }
+    if (total_out != NULL) {
+        *total_out = total;
+    }
+}

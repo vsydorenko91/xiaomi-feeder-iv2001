@@ -30,6 +30,7 @@
 #define CONFIG_KEY_CHILD_LOCK           "child_lock"
 #define CONFIG_KEY_OVERFILL_ENABLED     "overfill_enabled"
 #define CONFIG_KEY_OVERFILL_THRESHOLD_G "overfill_threshold_g"
+#define CONFIG_KEY_DAILY_NORM_ENABLED   "daily_norm"
 
 #define CONFIG_GROUP_POWER                 "power"
 #define CONFIG_KEY_POWER_BATT_SCALE_X1000  "batt_scale_x1000"

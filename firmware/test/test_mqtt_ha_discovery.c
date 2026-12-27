@@ -21,6 +21,7 @@ static void drain_all_outbox(void)
             fake_time_advance_ms(101u);
             (void)mqtt_outbox_drain_one(mqtt);
         }
+        mqtt_ha_discovery_pump();
     }
 }
 
@@ -241,7 +242,7 @@ void test_mqtt_ha_format_overfill_threshold_g_config_json(void)
     written = mqtt_ha_format_overfill_threshold_g_config(buf, sizeof(buf), TEST_DEVICE_ID);
     TEST_ASSERT_GREATER_THAN(0, written);
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"name\":\"Overfill threshold\""));
-    TEST_ASSERT_NOT_NULL(strstr(buf, "\"min\":30"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"min\":5"));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"entity_category\":\"config\""));
 }
 
@@ -264,7 +265,8 @@ void test_mqtt_ha_discovery_schedule_enqueues_one_item(void)
     mqtt_outbox_reset();
     mqtt_outbox_set_accepting(true);
     mqtt_ha_discovery_schedule(TEST_DEVICE_ID);
-    TEST_ASSERT_EQUAL_UINT(13, mqtt_outbox_pending());
+    /* Paced: fills the outbox up to the discovery headroom (16). */
+    TEST_ASSERT_EQUAL_UINT(16, mqtt_outbox_pending());
 }
 
 void test_mqtt_ha_discovery_schedule_drain_publishes_retained(void)
@@ -281,8 +283,8 @@ void test_mqtt_ha_discovery_schedule_drain_publishes_retained(void)
     drain_all_outbox();
 
     mqtt = fake_mqtt_port_state();
-    TEST_ASSERT_EQUAL_UINT(13, mqtt->publish_calls);
-    TEST_ASSERT_EQUAL_STRING("homeassistant/number/petfeeder_ddeeff/overfill_threshold_g/config",
+    TEST_ASSERT_EQUAL_UINT(21, mqtt->publish_calls);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/button/petfeeder_ddeeff/calibrate_span/config",
                              mqtt->last_publish_topic);
-    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "\"name\":\"Overfill threshold\""));
+    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "\"action\\\": \\\"span"));
 }

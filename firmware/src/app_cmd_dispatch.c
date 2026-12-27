@@ -11,6 +11,8 @@
 #include "mqtt_dispense_cmd.h"
 #include "mqtt_feed_mode.h"
 #include "mqtt_feed_overfill.h"
+#include "mqtt_feed_daily.h"
+#include "weigh_cli.h"
 #include "mqtt_json.h"
 #include "mqtt_schedule.h"
 #include "schedule.h"
@@ -68,6 +70,31 @@ port_err_t app_cmd_dispatch(mqtt_route_kind_t route,
 
     case MQTT_ROUTE_CMD_FEED_OVERFILL:
         return mqtt_feed_overfill_handle(payload, len);
+
+    case MQTT_ROUTE_CMD_FEED_DAILY:
+        return mqtt_feed_daily_handle(payload, len);
+
+    case MQTT_ROUTE_CMD_CALIBRATE:
+        if (body == NULL || len == 0u) {
+            return PORT_ERR_INVALID_ARG;
+        }
+        if (dispense_is_active()) {
+            return PORT_ERR_BUSY;
+        }
+        {
+            char action[8];
+
+            if (!mqtt_json_find_string(body, len, "action", action, sizeof(action))) {
+                return PORT_ERR_INVALID_ARG;
+            }
+            if (strcmp(action, "zero") == 0) {
+                return weigh_cli_run_cal_zero();
+            }
+            if (strcmp(action, "span") == 0) {
+                return weigh_cli_run_cal_span();
+            }
+        }
+        return PORT_ERR_INVALID_ARG;
 
     case MQTT_ROUTE_CMD_SCHEDULE_SET:
     case MQTT_ROUTE_CMD_SCHEDULE_DELETE:

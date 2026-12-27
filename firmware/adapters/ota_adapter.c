@@ -564,3 +564,19 @@ const ota_port_t *ota_port_get(void)
 {
     return &s_ota_port;
 }
+
+/* ota_slot_health hooks — strike reboot for an image that never reaches MQTT. */
+#include "dispense.h"
+#include "ota_slot_health.h"
+
+void ota_slot_health_reboot(void)
+{
+    APP_LOG_W("ota", "slot health strike reboot");
+    vTaskDelay(pdMS_TO_TICKS(200));
+    hal_sys_reboot(HAL_SYS_REBOOT_MAGIC, WHOLE_SYSTEM_REBOOT_COMMAND);
+}
+
+bool ota_slot_health_can_reboot(void)
+{
+    return !dispense_is_active();
+}

@@ -76,6 +76,11 @@ bool fake_boot_bank_rolled_back(void)
     return s_ctrl.rolled_back == BOOT_ROLLED_BACK_MARK;
 }
 
+bool boot_bank_peek_rollback_mark(void)
+{
+    return s_ctrl.rolled_back == BOOT_ROLLED_BACK_MARK;
+}
+
 bool boot_bank_take_rollback_mark(void)
 {
     if (s_ctrl.rolled_back != BOOT_ROLLED_BACK_MARK) {

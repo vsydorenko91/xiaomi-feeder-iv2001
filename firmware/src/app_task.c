@@ -68,10 +68,7 @@ static schedule_fire_result_t app_schedule_fire(uint8_t hour, uint8_t min, uint8
     uint32_t now_ms =
         (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS);
 
-    (void)hour;
-    (void)min;
-
-    return feed_schedule_fire(g, now_ms);
+    return feed_schedule_fire_slot(hour, min, g, now_ms);
 }
 
 static void app_timers_start(void)

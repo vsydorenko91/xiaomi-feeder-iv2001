@@ -20,8 +20,10 @@
 #include "mqtt_config.h"
 #include "mqtt_feed_mode.h"
 #include "mqtt_feed_overfill.h"
+#include "mqtt_feed_daily.h"
 #include "hopper_level.h"
 #include "ota_client.h"
+#include "ota_slot_health.h"
 #include "power_source_input.h"
 #include "port_err.h"
 
@@ -33,6 +35,7 @@ void app_mqtt_on_connected(void)
     const char *device_id = mqtt_client_device_id();
 
     ota_client_on_mqtt_connected();
+    ota_slot_health_on_mqtt_connected();
     mqtt_state_on_mqtt_connected();
     mqtt_bowl_weight_on_mqtt_connected();
     mqtt_hopper_connect_snapshot(hopper_level_get());
@@ -53,6 +56,7 @@ void app_mqtt_on_connected(void)
     mqtt_config_connect_snapshot();
     mqtt_feed_mode_connect_snapshot();
     mqtt_feed_overfill_connect_snapshot();
+    mqtt_feed_daily_connect_snapshot();
 }
 
 void app_mqtt_dispatch(const char *topic,
@@ -82,6 +86,8 @@ void app_mqtt_dispatch(const char *topic,
     case MQTT_ROUTE_CMD_CONFIG:
     case MQTT_ROUTE_CMD_FEED_MODE:
     case MQTT_ROUTE_CMD_FEED_OVERFILL:
+    case MQTT_ROUTE_CMD_FEED_DAILY:
+    case MQTT_ROUTE_CMD_CALIBRATE:
     case MQTT_ROUTE_CMD_SCHEDULE_SET:
     case MQTT_ROUTE_CMD_SCHEDULE_DELETE:
     case MQTT_ROUTE_CMD_SCHEDULE_TOGGLE:

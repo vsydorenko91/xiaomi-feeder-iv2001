@@ -74,8 +74,8 @@ void test_mqtt_feed_overfill_handle_rejects_invalid_threshold(void)
 {
     setup_feed_overfill_mqtt();
     TEST_ASSERT_EQUAL(PORT_ERR_INVALID_ARG,
-                      mqtt_feed_overfill_handle("{\"threshold_g\":20}",
-                                                strlen("{\"threshold_g\":20}")));
+                      mqtt_feed_overfill_handle("{\"threshold_g\":3}",
+                                                strlen("{\"threshold_g\":3}")));
 }
 
 void test_mqtt_feed_overfill_format_snapshot(void)

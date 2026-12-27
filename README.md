@@ -84,7 +84,8 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 - [x] Status pictographs (Wi-Fi, MQTT, dispense, bowl error, child lock)
 - [x] Bowl missing / calibration fault detection (`bowl_error` on `state`, HA sensor)
 - [ ] Alternate display modes (eaten today, off) from product paths
-- [ ] MQTT `cmd/calibrate` and `cmd/display` (UART/CLI paths exist)
+- [x] MQTT `cmd/calibrate` + HA buttons
+- [ ] MQTT `cmd/display` (UART/CLI path exists)
 
 ### Controls
 
@@ -117,7 +118,8 @@ reporting, conservation) and [`controls.md`](spec/20-stories/controls.md)
 - [x] Global enable, today-only override, per-slot skip, and runtime status
   (`pending`, `skipped`, `skipped_full`, `dispensed`, …)
 - [x] Next-feed reporting (`schedule/next` MQTT topic and web API)
-- [ ] Eaten-today tracking and MQTT sensor
+- [x] Eaten-today tracking and MQTT sensor
+- [x] Daily norm: leftover-aware schedule (trim/skip slots by what is already in the bowl)
 
 ## Quick start
 

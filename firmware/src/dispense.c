@@ -20,6 +20,7 @@
 #include "motor_port.h"
 #include "mqtt_client.h"
 #include "mqtt_dispense_event.h"
+#include "feed_daily.h"
 #include "port_err.h"
 #include "schedule.h"
 #include "task.h"
@@ -223,6 +224,10 @@ static void dispense_publish_terminal(uint32_t now_ms,
             mqtt_dispense_event_set_device_id(device_id);
             (void)mqtt_dispense_event_publish(&completion);
         }
+    }
+
+    if (s_outcome == DISPENSE_OUTCOME_SUCCESS || s_outcome == DISPENSE_OUTCOME_UNDERFILL) {
+        feed_daily_on_dispensed(completion.grams);
     }
 
     app_weight_notify_dispense_complete();

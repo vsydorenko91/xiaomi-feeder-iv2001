@@ -91,3 +91,45 @@ void test_poll_before_confirm_window_keeps_timer(void)
     TEST_ASSERT_EQUAL_size_t(0, fake_boot_bank_confirm_calls());
     TEST_ASSERT_TRUE(boot_bank_query_unverified());
 }
+
+static void wifi_provisioned(void)
+{
+    const config_port_t *cfg = fake_config_port_get();
+
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->write(CONFIG_GROUP_WIFI, CONFIG_KEY_WIFI_SSID, "home"));
+}
+
+void test_provisioned_unverified_slot_waits_for_mqtt_before_confirm(void)
+{
+    fake_config_port_reset();
+    fake_time_reset();
+    fake_boot_bank_reset();
+    fake_boot_bank_set_unverified(true);
+    wifi_provisioned();
+
+    ota_slot_health_on_boot();
+    fake_time_advance_ms(OTA_SLOT_CONFIRM_MS);
+
+    TEST_ASSERT_EQUAL_UINT32(1000, ota_slot_health_poll_ms());
+    TEST_ASSERT_EQUAL_size_t(0, fake_boot_bank_confirm_calls());
+
+    ota_slot_health_on_mqtt_connected();
+    TEST_ASSERT_EQUAL_UINT32(0, ota_slot_health_poll_ms());
+    TEST_ASSERT_EQUAL_size_t(1, fake_boot_bank_confirm_calls());
+}
+
+void test_rolled_back_slot_confirms_without_mqtt(void)
+{
+    fake_config_port_reset();
+    fake_time_reset();
+    fake_boot_bank_reset();
+    fake_boot_bank_set_unverified(true);
+    fake_boot_bank_set_rolled_back(true);
+    wifi_provisioned();
+
+    ota_slot_health_on_boot();
+    fake_time_advance_ms(OTA_SLOT_CONFIRM_MS);
+
+    TEST_ASSERT_EQUAL_UINT32(0, ota_slot_health_poll_ms());
+    TEST_ASSERT_EQUAL_size_t(1, fake_boot_bank_confirm_calls());
+}

@@ -94,6 +94,15 @@ void schedule_on_dispense_complete(const schedule_dispense_result_t *result);
 
 bool schedule_active_slot(uint8_t *hour_out, uint8_t *min_out);
 
+/*
+ * Planned grams of enabled slots that apply on wday_mon0.
+ * *through_out: slots at or before upto_min; *total_out: whole day.
+ */
+void schedule_planned_grams(uint8_t wday_mon0,
+                            uint16_t upto_min,
+                            uint16_t *through_out,
+                            uint16_t *total_out);
+
 int schedule_format_state_json(char *buf, size_t len);
 int schedule_format_next_json(char *buf, size_t len);
 bool schedule_compute_next(schedule_next_t *out);

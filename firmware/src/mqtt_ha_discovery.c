@@ -785,7 +785,7 @@ int mqtt_ha_format_overfill_threshold_g_config(char *buf, size_t len, const char
                        "\"value_template\":\"{{ value_json.threshold_g }}\","
                        "\"command_topic\":\"%s\","
                        "\"command_template\":\"{\\\"threshold_g\\\": {{ value }}}\","
-                       "\"min\":30,"
+                       "\"min\":5,"
                        "\"max\":100,"
                        "\"step\":1,"
                        "\"unit_of_measurement\":\"g\","
@@ -806,6 +806,203 @@ int mqtt_ha_format_overfill_threshold_g_config(char *buf, size_t len, const char
     }
 
     return written;
+}
+
+static int mqtt_ha_format_topics(const char *device_id,
+                                 const char *state_suffix,
+                                 char *state_topic,
+                                 const char *cmd_suffix,
+                                 char *cmd_topic,
+                                 char *connection_topic,
+                                 char *device_block)
+{
+    if (state_suffix != NULL &&
+        mqtt_topic_format(state_topic, 96, device_id, state_suffix) != PORT_OK) {
+        return -1;
+    }
+    if (cmd_suffix != NULL &&
+        mqtt_topic_format(cmd_topic, 96, device_id, cmd_suffix) != PORT_OK) {
+        return -1;
+    }
+    if (mqtt_topic_format(connection_topic, 96, device_id, "connection") != PORT_OK) {
+        return -1;
+    }
+    if (mqtt_ha_format_device_suffix(device_block, 192, device_id) < 0) {
+        return -1;
+    }
+    return 0;
+}
+
+int mqtt_ha_format_daily_norm_config(char *buf, size_t len, const char *device_id)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, "feed/daily", state_topic, "cmd/feed/daily",
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf,
+                       len,
+                       "{\"name\":\"Daily norm\","
+                       "\"unique_id\":\"petfeeder_%s_daily_norm\","
+                       "\"icon\":\"mdi:scale-balance\","
+                       "\"state_topic\":\"%s\","
+                       "\"value_template\":\"{{ 'ON' if value_json.enabled else 'OFF' }}\","
+                       "\"state_on\":\"ON\","
+                       "\"state_off\":\"OFF\","
+                       "\"command_topic\":\"%s\","
+                       "\"payload_on\":\"{\\\"enabled\\\": true}\","
+                       "\"payload_off\":\"{\\\"enabled\\\": false}\","
+                       "\"optimistic\":false,"
+                       "\"entity_category\":\"config\","
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       device_id, state_topic, cmd_topic, connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+static int mqtt_ha_format_daily_sensor(char *buf,
+                                       size_t len,
+                                       const char *device_id,
+                                       const char *name,
+                                       const char *object_id,
+                                       const char *field,
+                                       const char *icon,
+                                       const char *state_class)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, "feed/daily", state_topic, NULL,
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf,
+                       len,
+                       "{\"name\":\"%s\","
+                       "\"unique_id\":\"petfeeder_%s_%s\","
+                       "\"icon\":\"%s\","
+                       "\"state_topic\":\"%s\","
+                       "\"value_template\":\"{{ value_json.%s }}\","
+                       "\"unit_of_measurement\":\"g\","
+                       "\"device_class\":\"weight\","
+                       "\"state_class\":\"%s\","
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       name, device_id, object_id, icon, state_topic, field,
+                       state_class, connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+int mqtt_ha_format_eaten_today_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_daily_sensor(buf, len, device_id, "Eaten today", "eaten_today",
+                                       "eaten_g", "mdi:food-drumstick", "total_increasing");
+}
+
+int mqtt_ha_format_dispensed_today_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_daily_sensor(buf, len, device_id, "Dispensed today",
+                                       "dispensed_today", "dispensed_g", "mdi:tray-arrow-down",
+                                       "total_increasing");
+}
+
+int mqtt_ha_format_leftover_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_daily_sensor(buf, len, device_id, "Leftover from yesterday",
+                                       "leftover", "leftover_g", "mdi:bowl-mix", "measurement");
+}
+
+int mqtt_ha_format_daily_norm_g_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_daily_sensor(buf, len, device_id, "Daily norm planned",
+                                       "daily_norm_g", "norm_g", "mdi:calendar-check",
+                                       "measurement");
+}
+
+int mqtt_ha_format_remaining_today_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_daily_sensor(buf, len, device_id, "Remaining today",
+                                       "remaining_today", "remaining_g", "mdi:timer-sand",
+                                       "measurement");
+}
+
+static int mqtt_ha_format_cal_button(char *buf,
+                                     size_t len,
+                                     const char *device_id,
+                                     const char *name,
+                                     const char *object_id,
+                                     const char *action)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, NULL, state_topic, "cmd/calibrate",
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf,
+                       len,
+                       "{\"name\":\"%s\","
+                       "\"unique_id\":\"petfeeder_%s_%s\","
+                       "\"icon\":\"mdi:scale\","
+                       "\"command_topic\":\"%s\","
+                       "\"payload_press\":\"{\\\"action\\\": \\\"%s\\\"}\","
+                       "\"entity_category\":\"config\","
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       name, device_id, object_id, cmd_topic, action,
+                       connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+int mqtt_ha_format_cal_zero_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_cal_button(buf, len, device_id, "Calibrate zero (no bowl)",
+                                     "calibrate_zero", "zero");
+}
+
+int mqtt_ha_format_cal_span_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_cal_button(buf, len, device_id, "Calibrate span (empty bowl)",
+                                     "calibrate_span", "span");
 }
 
 static const mqtt_ha_entity_t s_ha_entities[] = {
@@ -874,6 +1071,46 @@ static const mqtt_ha_entity_t s_ha_entities[] = {
         .object_id = "overfill_threshold_g",
         .format_config = mqtt_ha_format_overfill_threshold_g_config,
     },
+    {
+        .component = "switch",
+        .object_id = "daily_norm",
+        .format_config = mqtt_ha_format_daily_norm_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "eaten_today",
+        .format_config = mqtt_ha_format_eaten_today_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "dispensed_today",
+        .format_config = mqtt_ha_format_dispensed_today_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "leftover",
+        .format_config = mqtt_ha_format_leftover_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "daily_norm_g",
+        .format_config = mqtt_ha_format_daily_norm_g_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "remaining_today",
+        .format_config = mqtt_ha_format_remaining_today_config,
+    },
+    {
+        .component = "button",
+        .object_id = "calibrate_zero",
+        .format_config = mqtt_ha_format_cal_zero_config,
+    },
+    {
+        .component = "button",
+        .object_id = "calibrate_span",
+        .format_config = mqtt_ha_format_cal_span_config,
+    },
 };
 
 static bool mqtt_ha_enqueue_entity(const mqtt_ha_entity_t *entity,
@@ -910,15 +1147,37 @@ static bool mqtt_ha_enqueue_entity(const mqtt_ha_entity_t *entity,
     return true;
 }
 
+#define MQTT_HA_DISCOVERY_OUTBOX_HEADROOM 16u
+
+static char s_disc_device_id[48];
+static volatile size_t s_disc_next;
+static volatile bool s_disc_active;
+
 void mqtt_ha_discovery_schedule(const char *device_id)
 {
-    size_t i;
-
     if (device_id == NULL || device_id[0] == '\0') {
         return;
     }
 
-    for (i = 0; i < (sizeof(s_ha_entities) / sizeof(s_ha_entities[0])); i++) {
-        (void)mqtt_ha_enqueue_entity(&s_ha_entities[i], device_id);
+    (void)snprintf(s_disc_device_id, sizeof(s_disc_device_id), "%s", device_id);
+    s_disc_next = 0u;
+    s_disc_active = true;
+    mqtt_ha_discovery_pump();
+}
+
+void mqtt_ha_discovery_pump(void)
+{
+    const size_t count = sizeof(s_ha_entities) / sizeof(s_ha_entities[0]);
+
+    while (s_disc_active && s_disc_next < count &&
+           mqtt_outbox_pending() < MQTT_HA_DISCOVERY_OUTBOX_HEADROOM) {
+        if (!mqtt_ha_enqueue_entity(&s_ha_entities[s_disc_next], s_disc_device_id)) {
+            return;
+        }
+        s_disc_next++;
+    }
+
+    if (s_disc_next >= count) {
+        s_disc_active = false;
     }
 }

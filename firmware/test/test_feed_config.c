@@ -113,8 +113,8 @@ void test_feed_config_overfill_threshold_clamps_on_load(void)
     TEST_ASSERT_EQUAL(PORT_OK,
                       cfg->write(CONFIG_GROUP_FEED,
                                  CONFIG_KEY_OVERFILL_THRESHOLD_G,
-                                 "29"));
-    TEST_ASSERT_EQUAL_UINT8(30u, feed_config_overfill_threshold_g_get());
+                                 "4"));
+    TEST_ASSERT_EQUAL_UINT8(5u, feed_config_overfill_threshold_g_get());
 
     TEST_ASSERT_EQUAL(PORT_OK,
                       cfg->write(CONFIG_GROUP_FEED,
@@ -126,9 +126,9 @@ void test_feed_config_overfill_threshold_clamps_on_load(void)
 void test_feed_config_overfill_threshold_rejects_out_of_range_set(void)
 {
     fake_config_port_reset();
-    TEST_ASSERT_FALSE(feed_config_overfill_threshold_g_set(29u));
+    TEST_ASSERT_FALSE(feed_config_overfill_threshold_g_set(4u));
     TEST_ASSERT_FALSE(feed_config_overfill_threshold_g_set(101u));
-    TEST_ASSERT_TRUE(feed_config_overfill_threshold_g_set(30u));
+    TEST_ASSERT_TRUE(feed_config_overfill_threshold_g_set(5u));
     TEST_ASSERT_TRUE(feed_config_overfill_threshold_g_set(100u));
 }
 

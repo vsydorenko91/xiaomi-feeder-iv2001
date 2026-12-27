@@ -16,5 +16,6 @@ int boot_bank_confirm_boot(void);
 
 /* True once per bootloader rollback: clears the mark it reports. */
 bool boot_bank_take_rollback_mark(void);
+bool boot_bank_peek_rollback_mark(void);
 
 #endif /* __BOOT_BANK_TARGET_H__ */

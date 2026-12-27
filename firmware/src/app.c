@@ -6,6 +6,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "feed_bowl.h"
+#include "mqtt_feed_daily.h"
 #include "app_log.h"
 #include "app.h"
 #include "app_event.h"
@@ -605,6 +607,9 @@ void app_dispatch(const app_event_t *ev)
 
             dispense_poll(now_ms);
             schedule_poll(now_ms);
+            if (feed_daily_tick(now_ms)) {
+                mqtt_feed_daily_publish_snapshot();
+            }
             (void)ota_slot_health_poll_ms();
             time_sync_poll(now_ms);
             app_weight_boot_advance();
