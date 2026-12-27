@@ -18,6 +18,7 @@
 #include "mqtt_feed_overfill.h"
 #include "mqtt_feed_daily.h"
 #include "mqtt_power.h"
+#include "mqtt_device.h"
 #include "weigh_cli.h"
 #include "mqtt_hopper.h"
 #include "mqtt_mains.h"
@@ -59,6 +60,12 @@ static mqtt_route_kind_t web_api_post_route_to_mqtt(web_api_route_t route)
         return MQTT_ROUTE_CMD_POWER;
     case WEB_API_POST_CALIBRATE:
         return MQTT_ROUTE_CMD_CALIBRATE;
+    case WEB_API_POST_DISPLAY:
+        return MQTT_ROUTE_CMD_DISPLAY;
+    case WEB_API_POST_CHILD_LOCK:
+        return MQTT_ROUTE_CMD_CHILD_LOCK;
+    case WEB_API_POST_FEED_PORTION:
+        return MQTT_ROUTE_CMD_FEED_PORTION;
     default:
         return MQTT_ROUTE_UNKNOWN;
     }
@@ -246,6 +253,17 @@ static int web_api_format_status(char *buf, size_t len)
         if (off >= 0 && mqtt_power_format_snapshot(sub, sizeof(sub))) {
             off = web_api_append(buf, len, off, ",\"power\":%s", sub);
         }
+        if (off >= 0 && mqtt_device_format_display(sub, sizeof(sub))) {
+            off = web_api_append(buf, len, off, ",\"settings\":%s", sub);
+        }
+        if (off >= 0) {
+            dispense_progress_t prog;
+
+            dispense_get_progress(&prog);
+            if (mqtt_device_format_progress(&prog, sub, sizeof(sub))) {
+                off = web_api_append(buf, len, off, ",\"progress\":%s", sub);
+            }
+        }
         if (off < 0) {
             return -1;
         }
@@ -358,6 +376,15 @@ web_api_route_t web_api_classify(const char *method, const char *path)
     }
     if (strcmp(path, "/api/factory_reset") == 0) {
         return WEB_API_POST_FACTORY_RESET;
+    }
+    if (strcmp(path, "/api/display") == 0) {
+        return WEB_API_POST_DISPLAY;
+    }
+    if (strcmp(path, "/api/child_lock") == 0) {
+        return WEB_API_POST_CHILD_LOCK;
+    }
+    if (strcmp(path, "/api/feed/portion") == 0) {
+        return WEB_API_POST_FEED_PORTION;
     }
 
     return WEB_API_ROUTE_UNKNOWN;

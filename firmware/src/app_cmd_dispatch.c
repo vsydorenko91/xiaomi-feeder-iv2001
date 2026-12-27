@@ -13,6 +13,8 @@
 #include "mqtt_feed_overfill.h"
 #include "mqtt_feed_daily.h"
 #include "mqtt_power.h"
+#include "mqtt_device.h"
+#include "device_config.h"
 #include "weigh_cli.h"
 #include "mqtt_json.h"
 #include "mqtt_schedule.h"
@@ -49,13 +51,16 @@ port_err_t app_cmd_dispatch(mqtt_route_kind_t route,
             }
         }
 
-        if (dispense_submit_portions((uint8_t)MQTT_DISPENSE_DEFAULT_PORTIONS,
-                                     DISPENSE_SOURCE_MQTT)
-                == DISPENSE_SUBMIT_OK) {
-            return PORT_OK;
-        }
+        {
+            uint8_t portion_g = device_config_portion_g_get();
+            dispense_submit_result_t r =
+                portion_g != 0u
+                    ? dispense_submit_grams(portion_g, DISPENSE_SOURCE_MQTT)
+                    : dispense_submit_portions((uint8_t)MQTT_DISPENSE_DEFAULT_PORTIONS,
+                                               DISPENSE_SOURCE_MQTT);
 
-        return PORT_ERR_BUSY;
+            return r == DISPENSE_SUBMIT_OK ? PORT_OK : PORT_ERR_BUSY;
+        }
 
     case MQTT_ROUTE_CMD_DISPENSE_CANCEL:
         if (dispense_is_active()) {
@@ -78,6 +83,15 @@ port_err_t app_cmd_dispatch(mqtt_route_kind_t route,
 
     case MQTT_ROUTE_CMD_POWER:
         return mqtt_power_handle(payload, len);
+
+    case MQTT_ROUTE_CMD_DISPLAY:
+        return mqtt_device_handle_display(payload, len);
+
+    case MQTT_ROUTE_CMD_CHILD_LOCK:
+        return mqtt_device_handle_child_lock(payload, len);
+
+    case MQTT_ROUTE_CMD_FEED_PORTION:
+        return mqtt_device_handle_portion(payload, len);
 
     case MQTT_ROUTE_CMD_CALIBRATE:
         if (body == NULL || len == 0u) {

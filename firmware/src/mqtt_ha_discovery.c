@@ -1160,6 +1160,93 @@ int mqtt_ha_format_meals_today_config(char *buf, size_t len, const char *device_
     return written;
 }
 
+static int mqtt_ha_format_generic(char *buf, size_t len, const char *device_id,
+                                  const char *state_suffix, const char *cmd_suffix,
+                                  const char *fmt_body)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, state_suffix, state_topic, cmd_suffix,
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+    /* fmt_body args: device id, state topic, command topic (state topic if none) */
+    written = snprintf(buf, len, fmt_body, device_id, state_topic,
+                       cmd_suffix != NULL ? cmd_topic : state_topic);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    written += snprintf(buf + written, len - (size_t)written,
+                        "\"availability_topic\":\"%s\","
+                        "\"payload_available\":\"online\","
+                        "\"payload_not_available\":\"offline\","
+                        "%s}", connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+int mqtt_ha_format_display_mode_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_generic(buf, len, device_id, "settings", "cmd/display",
+        "{\"name\":\"Display mode\",\"unique_id\":\"petfeeder_%s_display_mode\","
+        "\"icon\":\"mdi:monitor\",\"entity_category\":\"config\","
+        "\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.mode }}\","
+        "\"command_topic\":\"%s\","
+        "\"command_template\":\"{\\\"mode\\\": \\\"{{ value }}\\\"}\","
+        "\"options\":[\"weight\",\"eaten_today\",\"off\"],");
+}
+
+int mqtt_ha_format_display_brightness_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_generic(buf, len, device_id, "settings", "cmd/display",
+        "{\"name\":\"Display brightness\",\"unique_id\":\"petfeeder_%s_display_brightness\","
+        "\"icon\":\"mdi:brightness-6\",\"entity_category\":\"config\","
+        "\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.brightness }}\","
+        "\"command_topic\":\"%s\","
+        "\"command_template\":\"{\\\"brightness\\\": {{ value | int }}}\","
+        "\"min\":1,\"max\":4,\"step\":1,\"mode\":\"slider\",");
+}
+
+int mqtt_ha_format_child_lock_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_generic(buf, len, device_id, "settings", "cmd/child_lock",
+        "{\"name\":\"Child lock\",\"unique_id\":\"petfeeder_%s_child_lock\","
+        "\"icon\":\"mdi:lock\",\"entity_category\":\"config\","
+        "\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.child_lock }}\","
+        "\"command_topic\":\"%s\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\","
+        "\"state_on\":\"ON\",\"state_off\":\"OFF\",");
+}
+
+int mqtt_ha_format_portion_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_generic(buf, len, device_id, "settings", "cmd/feed/portion",
+        "{\"name\":\"Feed button portion\",\"unique_id\":\"petfeeder_%s_portion_g\","
+        "\"icon\":\"mdi:silverware-fork-knife\",\"entity_category\":\"config\","
+        "\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.portion_g }}\","
+        "\"command_topic\":\"%s\",\"command_template\":\"{{ value | int }}\","
+        "\"min\":0,\"max\":150,\"step\":1,\"mode\":\"box\","
+        "\"unit_of_measurement\":\"g\",");
+}
+
+int mqtt_ha_format_dispense_progress_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_generic(buf, len, device_id, "dispense/status", NULL,
+        "{\"name\":\"Dispense progress\",\"unique_id\":\"petfeeder_%s_dispense_progress\","
+        "\"icon\":\"mdi:progress-download\","
+        "\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.dispensed_g }}\","
+        "\"json_attributes_topic\":\"%s\","
+        "\"unit_of_measurement\":\"g\",\"device_class\":\"weight\",");
+}
+
 static const mqtt_ha_entity_t s_ha_entities[] = {
     {
         .component = "button",
@@ -1291,6 +1378,16 @@ static const mqtt_ha_entity_t s_ha_entities[] = {
         .object_id = "meals_today",
         .format_config = mqtt_ha_format_meals_today_config,
     },
+    { .component = "select", .object_id = "display_mode",
+      .format_config = mqtt_ha_format_display_mode_config },
+    { .component = "number", .object_id = "display_brightness",
+      .format_config = mqtt_ha_format_display_brightness_config },
+    { .component = "switch", .object_id = "child_lock",
+      .format_config = mqtt_ha_format_child_lock_config },
+    { .component = "number", .object_id = "portion_g",
+      .format_config = mqtt_ha_format_portion_config },
+    { .component = "sensor", .object_id = "dispense_progress",
+      .format_config = mqtt_ha_format_dispense_progress_config },
 };
 
 static bool mqtt_ha_enqueue_entity(const mqtt_ha_entity_t *entity,

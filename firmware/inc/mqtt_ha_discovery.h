@@ -73,4 +73,10 @@ int mqtt_ha_format_battery_wifi_config(char *buf, size_t len, const char *device
 int mqtt_ha_format_meal_event_config(char *buf, size_t len, const char *device_id);
 int mqtt_ha_format_meals_today_config(char *buf, size_t len, const char *device_id);
 
+int mqtt_ha_format_display_mode_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_display_brightness_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_child_lock_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_portion_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_dispense_progress_config(char *buf, size_t len, const char *device_id);
+
 #endif /* MQTT_HA_DISCOVERY_H */

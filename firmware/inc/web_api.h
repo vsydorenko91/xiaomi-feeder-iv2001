@@ -38,6 +38,9 @@ typedef enum {
     WEB_API_POST_OTA,
     WEB_API_POST_REBOOT,
     WEB_API_POST_FACTORY_RESET,
+    WEB_API_POST_DISPLAY,
+    WEB_API_POST_CHILD_LOCK,
+    WEB_API_POST_FEED_PORTION,
 } web_api_route_t;
 
 /* Commands that must not run on the httpd task (OTA stops httpd, reboot must

@@ -57,6 +57,9 @@
 #include "battery_monitor.h"
 #include "app_power.h"
 #include "app_deferred.h"
+#include "device_config.h"
+#include "feed_daily.h"
+#include "mqtt_device.h"
 #include "feed_meals.h"
 #include "mqtt_meal.h"
 #include "motor_cli.h"
@@ -77,6 +80,7 @@ typedef enum {
 } weight_boot_phase_t;
 
 static app_display_mode_t s_display_mode = APP_DISPLAY_MODE_WEIGHT;
+static display_mode_t s_panel_mode = DISPLAY_MODE_WEIGHT;  /* user setting (cached) */
 static weight_boot_phase_t s_weight_boot = WEIGHT_BOOT_PENDING;
 static weight_dg_t s_bowl_dg;
 static bool s_bowl_valid;
@@ -157,6 +161,12 @@ static void app_weight_sync_display_scene(bool force_mqtt_bowl_weight)
         digits = bowl_mass_display_digits(cal, s_bowl_valid, presented_dg, &shown);
     }
     app_weight_log_bowl_presence(bowl_err);
+    if (s_panel_mode == DISPLAY_MODE_EATEN && digits != BOWL_DISPLAY_DASH) {
+        uint16_t eaten = feed_daily_eaten_g();
+
+        (void)display_presentation_set_digits(eaten > 999u ? 999u : eaten);
+        return;
+    }
     switch (digits) {
     case BOWL_DISPLAY_DASH:
         (void)display_presentation_set_digits_dash();
@@ -425,9 +435,35 @@ static void app_child_lock_sync_display(bool locked)
     (void)display_presentation_icon_set(DISPLAY_ICON_CHILD_LOCK, locked);
 }
 
+__attribute__((weak)) void app_board_reprovision(void)
+{
+}
+
+static void app_display_settings_load(void)
+{
+    s_panel_mode = device_config_display_mode_get();
+    (void)display_presentation_set_brightness(device_config_brightness_get());
+    app_power_set_display_off_mode(s_panel_mode == DISPLAY_MODE_OFF);
+}
+
+void app_display_settings_apply(void)
+{
+    app_display_settings_load();
+    app_child_lock_sync_display(feed_config_child_lock_is_active());
+    app_weight_sync_display_scene(false);
+    (void)display_presentation_refresh();
+}
+
 static void app_button_handle_gesture(const button_gesture_event_t *ev)
 {
     if (ev == NULL) {
+        return;
+    }
+
+    if (app_power_is_sleeping()) {
+        if (ev->id == BUTTON_ID_POWER && ev->kind == BUTTON_GESTURE_SHORT) {
+            app_power_sleep_exit(ev->at_ms);
+        }
         return;
     }
 
@@ -438,6 +474,7 @@ static void app_button_handle_gesture(const button_gesture_event_t *ev)
         locked = feed_config_child_lock_toggle();
         app_child_lock_sync_display(locked);
         app_log_info("app", "child_lock %s", locked ? "on" : "off");
+        mqtt_device_publish_settings();
         return;
     }
 
@@ -448,7 +485,35 @@ static void app_button_handle_gesture(const button_gesture_event_t *ev)
     }
 
     if (ev->id == BUTTON_ID_DISPENSE && ev->kind == BUTTON_GESTURE_SHORT) {
-        (void)dispense_submit_portions(1u, DISPENSE_SOURCE_BUTTON);
+        uint8_t portion_g = device_config_portion_g_get();
+
+        if (portion_g != 0u) {
+            (void)dispense_submit_grams(portion_g, DISPENSE_SOURCE_BUTTON);
+        } else {
+            (void)dispense_submit_portions(1u, DISPENSE_SOURCE_BUTTON);
+        }
+        return;
+    }
+
+    if (ev->id == BUTTON_ID_POWER && ev->kind == BUTTON_GESTURE_LONG) {
+        if (!dispense_is_active()) {
+            app_power_sleep_enter(ev->at_ms);
+        }
+        return;
+    }
+
+    if (ev->id == BUTTON_ID_RESET && ev->kind == BUTTON_GESTURE_SHORT) {
+        app_log_info("app", "pin-hole short: temporary setup AP");
+        app_board_reprovision();
+        return;
+    }
+
+    if (ev->id == BUTTON_ID_RESET && ev->kind == BUTTON_GESTURE_LONG) {
+        app_log_info("app", "pin-hole long: factory reset");
+        (void)display_presentation_set_digits_dash();
+        (void)display_presentation_refresh();
+        (void)app_board_factory_reset();
+        return;
     }
 }
 
@@ -485,7 +550,7 @@ static void app_button_apply_transitions(void)
     while (button_input_pop_transition(&tr)) {
         if (tr.edge == BUTTON_EDGE_DOWN) {
             app_button_log_press(tr.id);
-            if (app_power_wake_swallows_press(tr.at_ms)) {
+            if (!app_power_is_sleeping() && app_power_wake_swallows_press(tr.at_ms)) {
                 /* Battery saver: the first press only lights the display. */
                 s_swallow_next_gesture = true;
             }
@@ -536,6 +601,8 @@ void app_dispatch(const app_event_t *ev)
         s_display_mode = APP_DISPLAY_MODE_WEIGHT;
         display_presentation_reset();
         app_child_lock_sync_display(feed_config_child_lock_is_active());
+        mqtt_device_set_apply_fn(app_display_settings_apply);
+        app_display_settings_load();
         auto_tare_init();
         feeder_runtime_init();
         app_weight_boot_arm();
@@ -568,6 +635,7 @@ void app_dispatch(const app_event_t *ev)
         break;
 
     case EVT_WIFI_STA_AP_MODE:
+        app_power_on_ap_mode();
         display_wifi_indicator_ap_mode();
         break;
 
@@ -647,6 +715,17 @@ void app_dispatch(const app_event_t *ev)
             }
             app_power_tick(now_ms);
             app_deferred_poll(now_ms);
+            {
+                static bool s_prog_was_active;
+                dispense_progress_t prog;
+
+                dispense_get_progress(&prog);
+                /* Publish while a job runs and once more when it ends. */
+                if (prog.active || s_prog_was_active) {
+                    mqtt_device_publish_progress(&prog);
+                }
+                s_prog_was_active = prog.active;
+            }
         }
         break;
 

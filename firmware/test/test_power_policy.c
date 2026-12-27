@@ -190,3 +190,68 @@ void test_mqtt_ha_battery_entities_fit_outbox(void)
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"options\":[\"alkaline\",\"nimh\",\"lithium\"]"));
     TEST_ASSERT_TRUE(mqtt_ha_format_battery_wifi_config(buf, sizeof(buf), "768722") > 0);
 }
+
+#include "device_config.h"
+#include "mqtt_device.h"
+#include "feed_config.h"
+
+void test_device_config_defaults_and_round_trip(void)
+{
+    fake_config_port_reset();
+    TEST_ASSERT_EQUAL(DISPLAY_MODE_WEIGHT, device_config_display_mode_get());
+    TEST_ASSERT_EQUAL_UINT8(4u, device_config_brightness_get());
+    TEST_ASSERT_EQUAL_UINT8(0u, device_config_portion_g_get());
+    TEST_ASSERT_TRUE(device_config_display_mode_set(DISPLAY_MODE_EATEN));
+    TEST_ASSERT_TRUE(device_config_brightness_set(2u));
+    TEST_ASSERT_FALSE(device_config_brightness_set(5u));
+    TEST_ASSERT_TRUE(device_config_portion_g_set(8u));
+    TEST_ASSERT_FALSE(device_config_portion_g_set(3u));
+    TEST_ASSERT_EQUAL(DISPLAY_MODE_EATEN, device_config_display_mode_get());
+    TEST_ASSERT_EQUAL_UINT8(2u, device_config_brightness_get());
+    TEST_ASSERT_EQUAL_UINT8(8u, device_config_portion_g_get());
+}
+
+void test_mqtt_device_handlers_and_settings_json(void)
+{
+    char buf[128];
+    const char *disp = "{\"mode\": \"eaten_today\", \"brightness\": 3}";
+
+    fake_config_port_reset();
+    mqtt_device_test_reset();
+    TEST_ASSERT_EQUAL(PORT_OK, mqtt_device_handle_display(disp, strlen(disp)));
+    TEST_ASSERT_EQUAL(PORT_OK, mqtt_device_handle_child_lock("ON", 2u));
+    TEST_ASSERT_EQUAL(PORT_OK, mqtt_device_handle_portion("8", 1u));
+    TEST_ASSERT_EQUAL(PORT_ERR_INVALID_ARG, mqtt_device_handle_portion("3", 1u));
+    TEST_ASSERT_EQUAL(PORT_ERR_INVALID_ARG, mqtt_device_handle_child_lock("maybe", 5u));
+    TEST_ASSERT_TRUE(mqtt_device_format_display(buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("{\"mode\":\"eaten_today\",\"brightness\":3,"
+                             "\"child_lock\":\"ON\",\"portion_g\":8}", buf);
+    TEST_ASSERT_TRUE(feed_config_child_lock_is_active());
+}
+
+void test_mqtt_device_progress_format(void)
+{
+    dispense_progress_t p = { true, false, 8u, 35, 1u };
+    char buf[96];
+
+    TEST_ASSERT_TRUE(mqtt_device_format_progress(&p, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("{\"state\":\"motor\",\"target_g\":8,\"dispensed_g\":3.5,\"batch\":1}", buf);
+    p.active = false;
+    p.dispensed_dg = 80;
+    TEST_ASSERT_TRUE(mqtt_device_format_progress(&p, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("{\"state\":\"idle\",\"target_g\":8,\"dispensed_g\":8.0,\"batch\":1}", buf);
+}
+
+void test_mqtt_ha_new_settings_entities_fit(void)
+{
+    char buf[MQTT_OUTBOX_MAX_PAYLOAD];
+
+    TEST_ASSERT_TRUE(mqtt_ha_format_display_mode_config(buf, sizeof(buf), "768722") > 0);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "petfeeder/768722/cmd/display"));
+    TEST_ASSERT_TRUE(mqtt_ha_format_display_brightness_config(buf, sizeof(buf), "768722") > 0);
+    TEST_ASSERT_TRUE(mqtt_ha_format_child_lock_config(buf, sizeof(buf), "768722") > 0);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "petfeeder/768722/cmd/child_lock"));
+    TEST_ASSERT_TRUE(mqtt_ha_format_portion_config(buf, sizeof(buf), "768722") > 0);
+    TEST_ASSERT_TRUE(mqtt_ha_format_dispense_progress_config(buf, sizeof(buf), "768722") > 0);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"json_attributes_topic\":\"petfeeder/768722/dispense/status\""));
+}

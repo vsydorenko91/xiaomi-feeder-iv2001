@@ -61,8 +61,8 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 
 - [x] Captive portal on first boot (home Wi-Fi + MQTT via `PetFeeder-XXXX` AP)
 - [x] Factory reset via UART CLI (`factory-reset`)
-- [ ] Re-provisioning via pin-hole reset (short press)
-- [ ] Factory reset via pin-hole reset (long press)
+- [x] Re-provisioning via pin-hole reset (short press; temporary AP, 5 min, then back to STA)
+- [x] Factory reset via pin-hole reset (long press, 7 s)
 
 ### Feeding
 
@@ -74,7 +74,7 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 - [x] Motor index tracking and jam / anti-jam
 - [x] Overfill protection — skip scheduled feeds when the bowl is already full
   (MQTT, HA, web UI, UART; manual dispense always bypasses)
-- [ ] Dispense live progress (retained status topic; not in protocol)
+- [x] Dispense live progress (retained `dispense/status`, HA sensor)
 
 ### Sensing & display
 
@@ -83,18 +83,18 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 - [x] Hopper level sensing (IR + dispense weight check; UART and MQTT `hopper`)
 - [x] Status pictographs (Wi-Fi, MQTT, dispense, bowl error, child lock)
 - [x] Bowl missing / calibration fault detection (`bowl_error` on `state`, HA sensor)
-- [ ] Alternate display modes (eaten today, off) from product paths
+- [x] Alternate display modes (weight / eaten today / off) and brightness
 - [x] MQTT `cmd/calibrate` + HA buttons
-- [ ] MQTT `cmd/display` (UART/CLI path exists)
+- [x] MQTT `cmd/display` + HA select / number (state in retained `settings`)
 
 ### Controls
 
 - [x] Physical button input and gesture detection
 - [x] Manual dispense button (short press)
-- [x] Child lock [partial] — reset+dispense combo, persistent NVRAM, display feedback;
-  MQTT / HA entity pending (`cmd/config` does not accept `child_lock` yet)
-- [ ] Rear power button sleep / wake
-- [ ] Pin-hole reset gestures (see Provisioning)
+- [x] Child lock — reset+dispense combo, persistent NVRAM, display feedback,
+  MQTT `cmd/child_lock` + HA switch
+- [x] Rear power button sleep (long, 3 s) / wake (short); no feeding while asleep
+- [x] Pin-hole reset gestures (see Provisioning)
 
 ### Power & battery
 
@@ -106,10 +106,10 @@ reporting, conservation) and [`controls.md`](spec/20-stories/controls.md)
 
 - [x] Mains vs battery source detection (UART and MQTT `mains`)
 - [x] Battery voltage and percentage (MQTT `battery`, `battery_voltage`; HA sensors)
-- [ ] Power state machine (Normal / Battery / Sleep)
-- [ ] Low-battery warning and conservation (display / Wi-Fi off; keep dispense)
-- [ ] Wi-Fi on battery (`on` / `off` / `scheduled_only`)
-- [ ] Sleep / wake (rear power button)
+- [x] Power state machine (Normal / Battery / Sleep)
+- [x] Low-battery warning and conservation (display / Wi-Fi off; keep dispense)
+- [x] Wi-Fi on battery (`scheduled` / `on` / `off`) + reconnect supervisor
+- [x] Sleep / wake (rear power button)
 
 ### Scheduling
 
@@ -120,6 +120,8 @@ reporting, conservation) and [`controls.md`](spec/20-stories/controls.md)
 - [x] Next-feed reporting (`schedule/next` MQTT topic and web API)
 - [x] Eaten-today tracking and MQTT sensor
 - [x] Daily norm: leftover-aware schedule (trim/skip slots by what is already in the bowl)
+- [x] Meal detection (`meal` event, meals today) — [`feed-meals.md`](spec/30-processes/feed-meals.md)
+- [x] Configurable feed-button portion in grams (`cmd/feed/portion`, HA number)
 
 ## Quick start
 

@@ -888,6 +888,24 @@ button.danger{color:#c0392b;border-color:#c0392b}
 </div>
 <div class="set-block">
 <div class="row between">
+<label>Display shows <select id="dispMode"></select></label>
+</div>
+<div class="row between">
+<label>Brightness <input type="range" id="dispBright" min="1" max="4" step="1" value="4"></label>
+<button id="saveDisplay" class="pri sm">Save</button>
+</div>
+</div>
+<div class="set-block">
+<div class="row between">
+<label>Feed button portion (g, 0 = one motor portion) <input type="number" id="portionG" min="0" max="150" value="0"></label>
+<button id="savePortion" class="pri sm">Save</button>
+</div>
+<div class="row between">
+<label class="tog"><input type="checkbox" id="childLock"> Child lock (buttons on the feeder ignored)</label>
+</div>
+</div>
+<div class="set-block">
+<div class="row between">
 <label class="tog"><input type="checkbox" id="dailyEn"> Daily norm: skip or shrink feeds while the bowl still has food</label>
 </div>
 </div>
@@ -1063,6 +1081,15 @@ function renderStatus(st) {
     .map((r) => `<div class="state-item"><dt class="eyebrow">${r.label}</dt><dd class="${r.tone}">${r.value}</dd></div>`)
     .join('');
   if (st.daily) $('dailyEn').checked = Boolean(st.daily.enabled);
+  const prog = formatProgress(st.progress);
+  if (prog) $('nextMeta').textContent = prog;
+  if (st.settings && !document.activeElement.closest('#pane-settings')) {
+    fillSelect($('dispMode'), DISPLAY_MODES);
+    $('dispMode').value = st.settings.mode;
+    $('dispBright').value = st.settings.brightness;
+    $('portionG').value = st.settings.portion_g;
+    $('childLock').checked = st.settings.child_lock === 'ON';
+  }
   const cs = $('calState');
   cs.textContent = formatCalStatus(st.cal);
   cs.className = 'badge ' + calTone(st.cal);
@@ -1242,6 +1269,12 @@ $('overfillEn').onchange = () => { $('overfillG').disabled = !$('overfillEn').ch
 $('saveOverfill').onclick = () => postSave('/api/feed/overfill', buildFeedOverfillBody({
   enabled: $('overfillEn').checked, threshold_g: $('overfillG').value,
 }), 'Overfill settings saved');
+$('saveDisplay').onclick = () => postSave('/api/display', buildDisplayBody({
+  mode: $('dispMode').value, brightness: $('dispBright').value,
+}), 'Display saved');
+$('savePortion').onclick = () => postSave('/api/feed/portion', String(Number($('portionG').value) || 0), 'Portion saved');
+$('childLock').onchange = (e) => postSave('/api/child_lock', e.target.checked ? 'ON' : 'OFF',
+  e.target.checked ? 'Child lock on' : 'Child lock off');
 $('dailyEn').onchange = (e) => postSave('/api/feed/daily', buildDailyBody(e.target.checked),
   e.target.checked ? 'Daily norm on' : 'Daily norm off');
 $('savePower').onclick = () => postSave('/api/power', buildPowerBody({

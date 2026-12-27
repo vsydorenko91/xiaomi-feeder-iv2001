@@ -1012,3 +1012,71 @@ void test_app_calibrated_bowl_missing_shows_underflow_and_icon(void)
     TEST_ASSERT_EQUAL_HEX8(0x04u, grids[4]);
     TEST_ASSERT_NOT_NULL(strstr(app_log_test_last_line(), "bowl missing"));
 }
+
+#include "app_power.h"
+#include "device_config.h"
+
+static void app_power_long_press(uint32_t base_ms)
+{
+    button_sample_t down = { .power_pressed = true, .reset_pressed = false, .dispense_pressed = false };
+    button_sample_t up = { .power_pressed = false, .reset_pressed = false, .dispense_pressed = false };
+    uint32_t t;
+
+    fake_button_port_set_sample(&down);
+    for (t = 0u; t <= BUTTON_GESTURE_POWER_LONG_MS + 200u; t += 50u) {
+        post_display_tick(base_ms + t);
+        app_step();
+    }
+    fake_button_port_set_sample(&up);
+    post_display_tick(base_ms + t + 50u);
+    app_step();
+    post_display_tick(base_ms + t + 100u);
+    app_step();
+}
+
+void test_app_power_long_sleeps_and_short_wakes(void)
+{
+    app_test_reset();
+    app_power_test_reset();
+    motor_port_host_reset();
+    fake_motor_port_reset();
+    dispense_test_reset();
+    fake_button_port_reset();
+    fake_config_port_reset();
+
+    app_power_long_press(0u);
+    TEST_ASSERT_TRUE(app_power_is_sleeping());
+
+    /* asleep: feed button does nothing */
+    app_button_short_press(BUTTON_ID_DISPENSE, 10000u);
+    TEST_ASSERT_FALSE(dispense_is_active());
+
+    app_button_short_press(BUTTON_ID_POWER, 20000u);
+    TEST_ASSERT_FALSE(app_power_is_sleeping());
+    app_power_test_reset();
+    fake_config_port_reset();
+}
+
+void test_app_dispense_button_uses_configured_portion(void)
+{
+    app_test_reset();
+    motor_port_host_reset();
+    fake_motor_port_reset();
+    dispense_test_reset();
+    fake_button_port_reset();
+    fake_config_port_reset();
+    TEST_ASSERT_TRUE(device_config_portion_g_set(8u));
+
+    app_dispense_short_press_sequence();
+
+    TEST_ASSERT_TRUE(dispense_is_active());
+    app_step();
+    {
+        dispense_progress_t p;
+
+        dispense_get_progress(&p);
+        TEST_ASSERT_TRUE(p.active);
+        TEST_ASSERT_EQUAL_UINT16(8u, p.target_g);
+    }
+    fake_config_port_reset();
+}

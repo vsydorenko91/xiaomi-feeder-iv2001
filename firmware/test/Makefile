@@ -51,6 +51,8 @@ HOST_SRCS :=              ../src/app_log.c \
              ../src/feed_meals.c \
              ../src/mqtt_meal.c \
              ../src/app_deferred.c \
+             ../src/device_config.c \
+             ../src/mqtt_device.c \
              ../src/mqtt_backoff.c \
              ../src/mqtt_topics.c \
              ../src/mqtt_route.c \

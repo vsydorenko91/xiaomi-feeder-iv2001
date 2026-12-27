@@ -296,3 +296,12 @@ describe('api helpers', () => {
     assert.equal(alerts.length, 3);
     console.log('logic: new helpers ok');
 }
+
+{
+    const L = await import('./logic.mjs');
+    const assert = (await import('node:assert/strict')).default;
+    assert.deepEqual(L.buildDisplayBody({ mode: 'eaten_today', brightness: '2' }), { mode: 'eaten_today', brightness: 2 });
+    assert.equal(L.formatProgress({ state: 'idle' }), '');
+    assert.equal(L.formatProgress({ state: 'motor', dispensed_g: 3.5, target_g: 8 }), 'dispensing: 3.5 / 8 g');
+    console.log('logic: display helpers ok');
+}

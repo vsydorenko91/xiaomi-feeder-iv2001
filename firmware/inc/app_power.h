@@ -18,6 +18,11 @@ bool app_power_wake_swallows_press(uint32_t now_ms);
 void app_power_on_wifi_ready(void);
 void app_power_on_wifi_failed(uint32_t now_ms);
 power_level_t app_power_level(void);
+void app_power_set_display_off_mode(bool off);
+void app_power_on_ap_mode(void);
+bool app_power_is_sleeping(void);
+void app_power_sleep_enter(uint32_t now_ms);
+void app_power_sleep_exit(uint32_t now_ms);
 void app_power_test_reset(void);
 void app_power_test_set_enabled(bool enabled);
 

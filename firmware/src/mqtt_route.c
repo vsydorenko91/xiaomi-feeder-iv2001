@@ -85,6 +85,14 @@ mqtt_route_kind_t mqtt_route_classify(const char *topic, const char *device_id)
     if (topic_matches_cmd(topic, device_id, "power")) {
         return MQTT_ROUTE_CMD_POWER;
     }
+
+    if (topic_matches_cmd(topic, device_id, "child_lock")) {
+        return MQTT_ROUTE_CMD_CHILD_LOCK;
+    }
+
+    if (topic_matches_cmd(topic, device_id, "feed/portion")) {
+        return MQTT_ROUTE_CMD_FEED_PORTION;
+    }
     if (topic_matches_cmd(topic, device_id, "reboot")) {
         return MQTT_ROUTE_CMD_REBOOT;
     }
@@ -128,6 +136,10 @@ const char *mqtt_route_label(mqtt_route_kind_t route)
         return "feed_daily";
     case MQTT_ROUTE_CMD_POWER:
         return "power";
+    case MQTT_ROUTE_CMD_CHILD_LOCK:
+        return "child_lock";
+    case MQTT_ROUTE_CMD_FEED_PORTION:
+        return "feed_portion";
     case MQTT_ROUTE_CMD_REBOOT:
         return "reboot";
     case MQTT_ROUTE_CMD_OTA:

@@ -283,8 +283,8 @@ void test_mqtt_ha_discovery_schedule_drain_publishes_retained(void)
     drain_all_outbox();
 
     mqtt = fake_mqtt_port_state();
-    TEST_ASSERT_EQUAL_UINT(26, mqtt->publish_calls);
-    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/petfeeder_ddeeff/meals_today/config",
+    TEST_ASSERT_EQUAL_UINT(31, mqtt->publish_calls);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/petfeeder_ddeeff/dispense_progress/config",
                              mqtt->last_publish_topic);
-    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "value_json.meals"));
+    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "value_json.dispensed_g"));
 }

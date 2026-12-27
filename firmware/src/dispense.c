@@ -49,6 +49,7 @@ static weight_dg_t s_last_settle_dg;
 static bool s_baseline_valid;
 static uint32_t s_settle_start_ms;
 static uint8_t s_zero_delta_streak;
+static dispense_progress_t s_last_progress;
 
 static void dispense_sync_runtime_active(void)
 {
@@ -193,6 +194,12 @@ static void dispense_publish_terminal(uint32_t now_ms,
     completion.mode = s_mode;
     completion.batch_count = s_batch_count;
     completion.portions = s_total_portions;
+    s_last_progress.active = false;
+    s_last_progress.settling = false;
+    s_last_progress.target_g = s_gram_job ? s_target_grams
+                                          : (uint16_t)(s_total_portions * DISPENSE_GRAMS_PER_PORTION);
+    s_last_progress.dispensed_dg = (int32_t)event_grams * 10;
+    s_last_progress.batch = s_batch_count;
     completion.has_slot = schedule_active_slot(&completion.slot_hour, &completion.slot_min);
 
     if (s_source == DISPENSE_SOURCE_SCHEDULE && completion.has_slot) {
@@ -639,4 +646,26 @@ void dispense_test_reset(void)
     s_zero_delta_streak = 0u;
     display_dispense_indicator_idle();
     dispense_sync_runtime_active();
+}
+
+
+void dispense_get_progress(dispense_progress_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    if (s_phase == DISPENSE_PHASE_NONE) {
+        *out = s_last_progress;
+        out->active = false;
+        out->settling = false;
+        return;
+    }
+    out->active = true;
+    out->settling = (s_phase == DISPENSE_PHASE_SETTLE);
+    out->target_g = s_gram_job ? s_target_grams
+                               : (uint16_t)(s_total_portions * DISPENSE_GRAMS_PER_PORTION);
+    out->dispensed_dg = (s_baseline_valid && s_last_settle_dg > s_baseline_dg)
+                            ? (int32_t)(s_last_settle_dg - s_baseline_dg) : 0;
+    out->batch = s_batch_count;
+    s_last_progress = *out;
 }

@@ -54,8 +54,15 @@ void power_policy_eval(const power_policy_in_t *in,
 
     out->level = power_policy_level(in->on_battery, in->pct_known, in->pct);
 
+    if (in->sleeping) {
+        out->display_on = false;
+        out->wifi_wanted = false;
+        return;
+    }
+
     if (!in->on_battery) {
-        out->display_on = true;
+        out->display_on = !in->display_off_mode || in->dispensing || in->ota_active ||
+                          within_activity(now_ms, POWER_POLICY_DISPLAY_TIMEOUT_MS);
         out->wifi_wanted = true;
         return;
     }

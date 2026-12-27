@@ -10,6 +10,7 @@
 #include "timers.h"
 
 #include "app_log.h"
+#include "app.h"
 #include "hal_cache.h"
 #include "hal_sys.h"
 #include "wifi_api.h"
@@ -400,6 +401,46 @@ void provision_start(void)
                     NULL) != pdPASS) {
         app_log_error("provision", "failed to start provision task");
     }
+}
+
+/* Pin-hole short press: setup AP with stored credentials kept. Nothing saved
+ * within PROVISION_TEMP_AP_MS → reboot back into normal STA mode. */
+#define PROVISION_TEMP_AP_MS  (5u * 60u * 1000u)
+
+static TimerHandle_t s_temp_timer;
+
+static void provision_temp_timeout(TimerHandle_t t)
+{
+    (void)t;
+    app_log_info("provision", "temporary AP timeout - back to normal mode");
+    hal_cache_disable();
+    hal_cache_deinit();
+    hal_sys_reboot(HAL_SYS_REBOOT_MAGIC, WHOLE_SYSTEM_REBOOT_COMMAND);
+}
+
+void app_board_reprovision(void)
+{
+    if (s_active) {
+        return;
+    }
+    if (s_temp_timer == NULL) {
+        s_temp_timer = xTimerCreate("prov_tmo", pdMS_TO_TICKS(PROVISION_TEMP_AP_MS),
+                                    pdFALSE, NULL, provision_temp_timeout);
+    }
+    if (s_temp_timer == NULL || xTimerStart(s_temp_timer, pdMS_TO_TICKS(100)) != pdPASS) {
+        app_log_error("provision", "temporary AP timer failed");
+        return;
+    }
+    if (xTaskCreate(provision_task,
+                    "provision",
+                    APP_TASK_STACKSIZE / sizeof(portSTACK_TYPE),
+                    NULL,
+                    APP_TASK_PRIO,
+                    NULL) != pdPASS) {
+        app_log_error("provision", "failed to start provision task");
+        return;
+    }
+    app_log_info("provision", "temporary setup AP for %u min", (unsigned)(PROVISION_TEMP_AP_MS / 60000u));
 }
 
 bool provision_factory_reset(void)

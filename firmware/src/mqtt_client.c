@@ -29,6 +29,7 @@
 #include "mqtt_feed_daily.h"
 #include "mqtt_power.h"
 #include "mqtt_meal.h"
+#include "mqtt_device.h"
 #include "mqtt_ha_discovery.h"
 #include "mqtt_battery.h"
 #include "mqtt_battery_voltage.h"
@@ -342,6 +343,7 @@ static port_err_t mqtt_client_do_connect(void)
     mqtt_feed_daily_set_device_id(s_device_id);
     mqtt_power_set_device_id(s_device_id);
     mqtt_meal_set_device_id(s_device_id);
+    mqtt_device_set_device_id(s_device_id);
     mqtt_timezone_set_device_id(s_device_id);
 
     {
@@ -423,6 +425,7 @@ static void mqtt_client_do_disconnect(const mqtt_port_t *mqtt)
     mqtt_battery_voltage_on_outbox_reset();
     mqtt_mains_on_outbox_reset();
     mqtt_power_on_outbox_reset();
+    mqtt_device_on_outbox_reset();
     mqtt_hopper_on_outbox_reset();
     mqtt_timezone_on_outbox_reset();
     mqtt_schedule_test_reset();
@@ -579,6 +582,7 @@ void mqtt_client_test_reset(void)
     mqtt_mains_test_reset();
     mqtt_power_test_reset();
     mqtt_meal_test_reset();
+    mqtt_device_test_reset();
     mqtt_hopper_test_reset();
     mqtt_timezone_test_reset();
     mqtt_schedule_test_reset();
@@ -613,6 +617,7 @@ void mqtt_client_test_set_device_id(const char *device_id)
     mqtt_feed_daily_set_device_id(s_device_id);
     mqtt_power_set_device_id(s_device_id);
     mqtt_meal_set_device_id(s_device_id);
+    mqtt_device_set_device_id(s_device_id);
 }
 
 bool mqtt_client_test_is_suspended(void)

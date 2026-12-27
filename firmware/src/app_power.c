@@ -40,6 +40,9 @@ static bool s_wifi_off_by_policy;
 static uint32_t s_wifi_retry_at_ms;
 static uint32_t s_wifi_retry_ms = APP_POWER_WIFI_RETRY_MIN_MS;
 static bool s_inited;
+static bool s_display_off_mode;
+static bool s_sleeping;
+static bool s_ap_mode;
 #ifdef HOST_TEST
 /* Host app tests drive the loop on a fake battery source; keep the policy
  * inert there unless a test opts in. */
@@ -111,6 +114,8 @@ static void app_power_build_input(power_policy_in_t *in)
     in->dispensing = dispense_is_active();
     in->ota_active = feeder_runtime_ota_active();
     in->wifi_mode = power_config_batt_wifi_get();
+    in->display_off_mode = s_display_off_mode;
+    in->sleeping = s_sleeping;
 }
 
 static void app_power_wifi_supervise(uint32_t now_ms, bool dispensing)
@@ -118,7 +123,8 @@ static void app_power_wifi_supervise(uint32_t now_ms, bool dispensing)
     const wifi_port_t *wifi = wifi_port_get();
     bool linked;
 
-    if (feeder_runtime_ota_active() || !wifi_cred_is_stored(config_port_get())) {
+    if (s_ap_mode || feeder_runtime_ota_active() ||
+        !wifi_cred_is_stored(config_port_get())) {
         return;
     }
     if (wifi_sta_busy() != WIFI_STA_IDLE) {
@@ -182,6 +188,46 @@ void app_power_tick(uint32_t now_ms)
     }
 }
 
+void app_power_set_display_off_mode(bool off)
+{
+    s_display_off_mode = off;
+}
+
+void app_power_on_ap_mode(void)
+{
+    s_ap_mode = true;
+}
+
+bool app_power_is_sleeping(void)
+{
+    return s_sleeping;
+}
+
+void app_power_sleep_enter(uint32_t now_ms)
+{
+    (void)now_ms;
+    if (s_sleeping) {
+        return;
+    }
+    app_log_info("power", "sleep (rear button)");
+    s_sleeping = true;
+    (void)display_presentation_set_blanked(true);
+    s_out.display_on = false;
+}
+
+void app_power_sleep_exit(uint32_t now_ms)
+{
+    if (!s_sleeping) {
+        return;
+    }
+    app_log_info("power", "wake (rear button)");
+    s_sleeping = false;
+    s_wifi_retry_at_ms = now_ms;
+    app_power_note_activity(now_ms);
+    (void)display_presentation_set_blanked(false);
+    s_out.display_on = true;
+}
+
 power_level_t app_power_level(void)
 {
     return s_out.level;
@@ -198,4 +244,7 @@ void app_power_test_reset(void)
     s_out.wifi_wanted = true;
     s_out.level = POWER_LEVEL_NORMAL;
     s_inited = false;
+    s_display_off_mode = false;
+    s_sleeping = false;
+    s_ap_mode = false;
 }

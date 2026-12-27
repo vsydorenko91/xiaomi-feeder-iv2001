@@ -10,6 +10,7 @@
 
 #include "app.h"
 #include "app_event.h"
+#include "app_power.h"
 #include "app_event_port.h"
 #include "aw9523_irq_adapter.h"
 #include "wdt_adapter.h"
@@ -68,6 +69,9 @@ static schedule_fire_result_t app_schedule_fire(uint8_t hour, uint8_t min, uint8
     uint32_t now_ms =
         (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS);
 
+    if (app_power_is_sleeping()) {
+        return SCHEDULE_FIRE_REJECTED;   /* rear-button sleep: no feeding */
+    }
     return feed_schedule_fire_slot(hour, min, g, now_ms);
 }
 

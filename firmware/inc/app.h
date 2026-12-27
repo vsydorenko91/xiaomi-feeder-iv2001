@@ -39,4 +39,8 @@ void app_bowl_dg_notify_read(weight_dg_t dg, bool valid, uint32_t now_ms);
 
 void app_test_finish_weight_boot(void);
 
+void app_display_settings_apply(void);
+/* Board hook: temporary setup AP (pin-hole short press). Weak no-op on host. */
+void app_board_reprovision(void);
+
 #endif /* APP_H */

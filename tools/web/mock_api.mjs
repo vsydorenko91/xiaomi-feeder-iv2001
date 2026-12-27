@@ -160,6 +160,8 @@ function statusPayload(state) {
     body.cal = state.cal || 'success';
     body.daily = state.daily || MOCK_DAILY;
     body.power = state.power || MOCK_POWER;
+    body.settings = state.settings || { mode: 'weight', brightness: 4, child_lock: 'OFF', portion_g: 0 };
+    body.progress = { state: 'idle', target_g: 8, dispensed_g: 8.0, batch: 1 };
     if (state.mains !== undefined) {
         body.mains = state.mains;
     }
@@ -266,6 +268,9 @@ export function createMockApiHandler(getState, setState) {
         if (path === '/api/calibrate') {
             const cal = body.action === 'zero' ? 'capturing_span' : 'success';
             setState({ ...state, cal });
+            return json(res, 200, { ok: true });
+        }
+        if (path === '/api/display' || path === '/api/child_lock' || path === '/api/feed/portion') {
             return json(res, 200, { ok: true });
         }
         if (path === '/api/ota' || path === '/api/reboot') {

@@ -78,6 +78,17 @@ dispense_submit_result_t dispense_submit_portions(uint8_t portions,
 dispense_submit_result_t dispense_submit_grams(uint8_t grams,
                                                dispense_source_t source);
 bool dispense_is_active(void);
+
+typedef struct {
+    bool active;
+    bool settling;
+    uint16_t target_g;     /* gram jobs; portions x 10 g for portion jobs */
+    int32_t dispensed_dg;  /* bowl delta vs. baseline after the last settle */
+    uint8_t batch;
+} dispense_progress_t;
+
+/* Live job progress (last finished job when idle). */
+void dispense_get_progress(dispense_progress_t *out);
 void dispense_start_from_request(const app_dispense_request_t *req);
 bool dispense_on_burst_done(void);
 bool dispense_on_motor_fault(void);

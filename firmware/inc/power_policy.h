@@ -49,6 +49,8 @@ typedef struct {
     bool dispensing;
     bool ota_active;
     power_batt_wifi_t wifi_mode;
+    bool display_off_mode;      /* user chose "off": dark unless activity, also on mains */
+    bool sleeping;              /* rear button sleep: dark, radio off */
 } power_policy_in_t;
 
 typedef struct {

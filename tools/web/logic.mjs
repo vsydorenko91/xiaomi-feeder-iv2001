@@ -337,3 +337,22 @@ export function mutationMessage(r, okText, failPrefix) {
     const err = r?.error || 'unknown';
     return { text: failPrefix ? `${failPrefix}: ${err}` : err, ok: false };
 }
+
+export const DISPLAY_MODES = [
+    ['weight', 'Food in bowl'],
+    ['eaten_today', 'Eaten today'],
+    ['off', 'Off (button lights it)'],
+];
+
+export function buildDisplayBody({ mode, brightness }) {
+    const b = {};
+    if (mode) b.mode = mode;
+    if (brightness !== undefined && brightness !== '') b.brightness = Number(brightness);
+    return b;
+}
+
+export function formatProgress(p) {
+    if (!p || p.state === 'idle' || p.state === undefined) return '';
+    const phase = p.state === 'settle' ? 'weighing' : 'dispensing';
+    return `${phase}: ${p.dispensed_g} / ${p.target_g} g`;
+}
