@@ -275,3 +275,24 @@ describe('api helpers', () => {
         assert.deepEqual(buildFeedOverfillBody({ enabled: false }), { enabled: false });
     });
 });
+
+// --- daily norm / battery / calibration / OTA helpers ---
+{
+    const L = await import('./logic.mjs');
+    const assert = (await import('node:assert/strict')).default;
+    assert.equal(L.formatCalStatus('success'), 'Calibrated');
+    assert.equal(L.calTone('uncalibrated'), 'bad');
+    assert.equal(L.dailyRows(undefined).length, 0);
+    const rows = L.dailyRows({ norm_g: 48, dispensed_g: 16, leftover_g: 0, eaten_g: 10, remaining_g: 32, meals: 2, meals_g: 9 });
+    assert.equal(rows[0].value, '48 g');
+    assert.equal(rows[5].value, '2 · 9 g');
+    assert.deepEqual(L.buildPowerBody({ battery_type: 'nimh' }), { battery_type: 'nimh' });
+    assert.deepEqual(L.buildCalibrateBody('zero'), { action: 'zero' });
+    assert.throws(() => L.buildCalibrateBody('x'));
+    assert.equal(L.validateOtaInput('ftp://x', 'a'.repeat(128)).ok, false);
+    assert.equal(L.validateOtaInput('http://h/f.bin', 'A'.repeat(128)).ok, true);
+    assert.equal(L.validateOtaInput('http://h/f.bin', 'abc').ok, false);
+    const alerts = L.formatStatusAlerts({ time_synced: true, cal: 'uncalibrated', power: { level: 'low' }, hopper: 'empty' });
+    assert.equal(alerts.length, 3);
+    console.log('logic: new helpers ok');
+}

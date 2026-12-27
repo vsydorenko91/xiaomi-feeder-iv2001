@@ -12,9 +12,11 @@
 #include "mqtt_feed_mode.h"
 #include "mqtt_feed_overfill.h"
 #include "mqtt_feed_daily.h"
+#include "mqtt_power.h"
 #include "weigh_cli.h"
 #include "mqtt_json.h"
 #include "mqtt_schedule.h"
+#include "app_log.h"
 #include "schedule.h"
 #include "schedule_cmd.h"
 
@@ -74,6 +76,9 @@ port_err_t app_cmd_dispatch(mqtt_route_kind_t route,
     case MQTT_ROUTE_CMD_FEED_DAILY:
         return mqtt_feed_daily_handle(payload, len);
 
+    case MQTT_ROUTE_CMD_POWER:
+        return mqtt_power_handle(payload, len);
+
     case MQTT_ROUTE_CMD_CALIBRATE:
         if (body == NULL || len == 0u) {
             return PORT_ERR_INVALID_ARG;
@@ -87,11 +92,20 @@ port_err_t app_cmd_dispatch(mqtt_route_kind_t route,
             if (!mqtt_json_find_string(body, len, "action", action, sizeof(action))) {
                 return PORT_ERR_INVALID_ARG;
             }
-            if (strcmp(action, "zero") == 0) {
-                return weigh_cli_run_cal_zero();
-            }
-            if (strcmp(action, "span") == 0) {
-                return weigh_cli_run_cal_span();
+            if (strcmp(action, "zero") == 0 || strcmp(action, "span") == 0) {
+                port_err_t err;
+
+                /* The scale may be idle / not booted: the UART path needs an
+                 * explicit `weigh power on` first. Do the same here. */
+                err = weigh_cli_run_power_on();
+                if (err == PORT_OK) {
+                    err = (action[0] == 'z') ? weigh_cli_run_cal_zero()
+                                             : weigh_cli_run_cal_span();
+                }
+                app_log_info("weigh", "cal %s via cmd: %s (err=%d)", action,
+                             weigh_cli_cal_status_name(weigh_cli_run_cal_status()),
+                             (int)err);
+                return err;
             }
         }
         return PORT_ERR_INVALID_ARG;

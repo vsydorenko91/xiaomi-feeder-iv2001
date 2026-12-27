@@ -2,6 +2,9 @@
 
 import { indicesToMask, weekdayFromLocalTime } from './logic.mjs';
 
+const MOCK_POWER = { level: 'normal', battery_type: 'alkaline', battery_wifi: 'scheduled', display: true };
+const MOCK_DAILY = { enabled: true, norm_g: 48, leftover_g: 3, dispensed_g: 16, eaten_g: 14, remaining_g: 21, meals: 3, meals_g: 12 };
+
 const TERMINAL_SLOT_STATES = new Set(['dispensing', 'dispensed', 'failed', 'skipped_full']);
 
 function pad2(n) {
@@ -154,6 +157,9 @@ function statusPayload(state) {
     if (state.battery !== undefined) {
         body.battery = state.battery;
     }
+    body.cal = state.cal || 'success';
+    body.daily = state.daily || MOCK_DAILY;
+    body.power = state.power || MOCK_POWER;
     if (state.mains !== undefined) {
         body.mains = state.mains;
     }
@@ -225,6 +231,12 @@ export function createMockApiHandler(getState, setState) {
         if (method === 'GET' && path === '/api/config') {
             return json(res, 200, { tz_rule: getState().tz_rule });
         }
+        if (method === 'GET' && path === '/api/power') {
+            return json(res, 200, getState().power || MOCK_POWER);
+        }
+        if (method === 'GET' && path === '/api/feed/daily') {
+            return json(res, 200, getState().daily || MOCK_DAILY);
+        }
 
         if (method !== 'POST') {
             res.writeHead(405);
@@ -242,6 +254,26 @@ export function createMockApiHandler(getState, setState) {
         }
 
         const state = getState();
+
+        if (path === '/api/power') {
+            setState({ ...state, power: { ...(state.power || MOCK_POWER), ...body } });
+            return json(res, 200, { ok: true });
+        }
+        if (path === '/api/feed/daily') {
+            setState({ ...state, daily: { ...(state.daily || MOCK_DAILY), enabled: !!body.enabled } });
+            return json(res, 200, { ok: true });
+        }
+        if (path === '/api/calibrate') {
+            const cal = body.action === 'zero' ? 'capturing_span' : 'success';
+            setState({ ...state, cal });
+            return json(res, 200, { ok: true });
+        }
+        if (path === '/api/ota' || path === '/api/reboot') {
+            return json(res, 200, { ok: true });
+        }
+        if (path === '/api/factory_reset') {
+            return json(res, 200, body && body.confirm ? { ok: true } : { ok: false, error: 'confirm_required' });
+        }
 
         if (path === '/api/dispense') {
             if (state.dispense_busy) {

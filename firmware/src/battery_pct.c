@@ -4,6 +4,9 @@
 
 #include "battery_pct.h"
 
+#include <stddef.h>
+#include <string.h>
+
 typedef struct {
     uint16_t mv;
     uint8_t pct;
@@ -17,6 +20,28 @@ static const battery_pct_knot_t s_aa_alk_4s_knots[] = {
     { 4400u,  10u },
     { 4000u,   0u },
 };
+
+/* NiMH: flat plateau ~1.2 V/cell, steep knee below 1.1 V/cell. */
+static const battery_pct_knot_t s_aa_nimh_4s_knots[] = {
+    { 5600u, 100u },
+    { 5240u,  80u },
+    { 5000u,  50u },
+    { 4840u,  25u },
+    { 4680u,  10u },
+    { 4400u,   0u },
+};
+
+/* Lithium-FeS2 (Energizer L91): ~1.8 V fresh, long ~1.5 V plateau. */
+static const battery_pct_knot_t s_aa_li_4s_knots[] = {
+    { 7000u, 100u },
+    { 6400u,  70u },
+    { 6000u,  35u },
+    { 5600u,  12u },
+    { 5200u,   4u },
+    { 4400u,   0u },
+};
+
+#define KNOTS(a) (uint8_t)(sizeof(a) / sizeof((a)[0]))
 
 #define AA_ALK_4S_KNOT_COUNT  (uint8_t)(sizeof(s_aa_alk_4s_knots) / sizeof(s_aa_alk_4s_knots[0]))
 
@@ -84,9 +109,40 @@ uint8_t battery_pct_from_mv(uint16_t pack_mv, battery_chemistry_t chem)
         return battery_pct_interpolate(s_aa_alk_4s_knots,
                                        AA_ALK_4S_KNOT_COUNT,
                                        pack_mv);
+    case BATTERY_CHEM_AA_NIMH_4S:
+        return battery_pct_interpolate(s_aa_nimh_4s_knots,
+                                       KNOTS(s_aa_nimh_4s_knots), pack_mv);
+    case BATTERY_CHEM_AA_LI_4S:
+        return battery_pct_interpolate(s_aa_li_4s_knots,
+                                       KNOTS(s_aa_li_4s_knots), pack_mv);
     default:
         return battery_pct_interpolate(s_aa_alk_4s_knots,
                                        AA_ALK_4S_KNOT_COUNT,
                                        pack_mv);
     }
+}
+
+static const char *const s_chem_names[BATTERY_CHEM_COUNT] = {
+    "alkaline", "nimh", "lithium",
+};
+
+const char *battery_chem_name(battery_chemistry_t chem)
+{
+    return s_chem_names[battery_pct_normalize_chemistry(chem)];
+}
+
+bool battery_chem_parse(const char *s, battery_chemistry_t *out)
+{
+    unsigned i;
+
+    if (s == NULL || out == NULL) {
+        return false;
+    }
+    for (i = 0u; i < (unsigned)BATTERY_CHEM_COUNT; i++) {
+        if (strcmp(s, s_chem_names[i]) == 0) {
+            *out = (battery_chemistry_t)i;
+            return true;
+        }
+    }
+    return false;
 }

@@ -16,6 +16,9 @@
 #include "mqtt_bowl_weight.h"
 #include "mqtt_config.h"
 #include "mqtt_feed_overfill.h"
+#include "mqtt_feed_daily.h"
+#include "mqtt_power.h"
+#include "weigh_cli.h"
 #include "mqtt_hopper.h"
 #include "mqtt_mains.h"
 #include "mqtt_route.h"
@@ -50,6 +53,12 @@ static mqtt_route_kind_t web_api_post_route_to_mqtt(web_api_route_t route)
         return MQTT_ROUTE_CMD_FEED_OVERFILL;
     case WEB_API_POST_CONFIG:
         return MQTT_ROUTE_CMD_CONFIG;
+    case WEB_API_POST_FEED_DAILY:
+        return MQTT_ROUTE_CMD_FEED_DAILY;
+    case WEB_API_POST_POWER:
+        return MQTT_ROUTE_CMD_POWER;
+    case WEB_API_POST_CALIBRATE:
+        return MQTT_ROUTE_CMD_CALIBRATE;
     default:
         return MQTT_ROUTE_UNKNOWN;
     }
@@ -226,8 +235,32 @@ static int web_api_format_status(char *buf, size_t len)
         }
     }
 
+    {
+        char sub[200];
+
+        off = web_api_append(buf, len, off, ",\"cal\":\"%s\"",
+                             weigh_cli_cal_status_name(weigh_cli_run_cal_status()));
+        if (off >= 0 && mqtt_feed_daily_format_snapshot(sub, sizeof(sub))) {
+            off = web_api_append(buf, len, off, ",\"daily\":%s", sub);
+        }
+        if (off >= 0 && mqtt_power_format_snapshot(sub, sizeof(sub))) {
+            off = web_api_append(buf, len, off, ",\"power\":%s", sub);
+        }
+        if (off < 0) {
+            return -1;
+        }
+    }
+
     off = web_api_append(buf, len, off, "}");
     return off < 0 ? -1 : off;
+}
+
+__attribute__((weak)) bool web_api_defer(web_api_route_t route, const char *body, size_t len)
+{
+    (void)route;
+    (void)body;
+    (void)len;
+    return false;
 }
 
 web_api_route_t web_api_classify(const char *method, const char *path)
@@ -265,6 +298,12 @@ web_api_route_t web_api_classify(const char *method, const char *path)
         if (strcmp(path, "/api/feed/overfill") == 0) {
             return WEB_API_GET_FEED_OVERFILL;
         }
+        if (strcmp(path, "/api/feed/daily") == 0) {
+            return WEB_API_GET_FEED_DAILY;
+        }
+        if (strcmp(path, "/api/power") == 0) {
+            return WEB_API_GET_POWER;
+        }
 
         return WEB_API_ROUTE_UNKNOWN;
     }
@@ -301,6 +340,24 @@ web_api_route_t web_api_classify(const char *method, const char *path)
     }
     if (strcmp(path, "/api/config") == 0) {
         return WEB_API_POST_CONFIG;
+    }
+    if (strcmp(path, "/api/feed/daily") == 0) {
+        return WEB_API_POST_FEED_DAILY;
+    }
+    if (strcmp(path, "/api/power") == 0) {
+        return WEB_API_POST_POWER;
+    }
+    if (strcmp(path, "/api/calibrate") == 0) {
+        return WEB_API_POST_CALIBRATE;
+    }
+    if (strcmp(path, "/api/ota") == 0) {
+        return WEB_API_POST_OTA;
+    }
+    if (strcmp(path, "/api/reboot") == 0) {
+        return WEB_API_POST_REBOOT;
+    }
+    if (strcmp(path, "/api/factory_reset") == 0) {
+        return WEB_API_POST_FACTORY_RESET;
     }
 
     return WEB_API_ROUTE_UNKNOWN;
@@ -361,6 +418,18 @@ int web_api_handle_get(web_api_route_t route, char *buf, size_t len)
     case WEB_API_GET_STATUS:
         return web_api_format_status(buf, len);
 
+    case WEB_API_GET_FEED_DAILY:
+        if (!mqtt_feed_daily_format_snapshot(buf, len)) {
+            return -1;
+        }
+        return (int)strlen(buf);
+
+    case WEB_API_GET_POWER:
+        if (!mqtt_power_format_snapshot(buf, len)) {
+            return -1;
+        }
+        return (int)strlen(buf);
+
     default:
         return -1;
     }
@@ -377,6 +446,25 @@ int web_api_handle_post(web_api_route_t route,
 
     if (resp == NULL || resp_len == 0) {
         return -1;
+    }
+
+    switch (route) {
+    case WEB_API_POST_FACTORY_RESET:
+        if (body == NULL || strstr(body, "\"confirm\":true") == NULL) {
+            return web_api_write_error(resp, resp_len, "confirm_required");
+        }
+        /* fall through */
+    case WEB_API_POST_OTA:
+    case WEB_API_POST_REBOOT:
+    case WEB_API_POST_CALIBRATE:
+        if (feeder_runtime_dispense_active()) {
+            return web_api_write_error(resp, resp_len, "busy");
+        }
+        return web_api_defer(route, body, body_len)
+                   ? web_api_write_ok(resp, resp_len)
+                   : web_api_write_error(resp, resp_len, "rejected");
+    default:
+        break;
     }
 
     mqtt_route = web_api_post_route_to_mqtt(route);

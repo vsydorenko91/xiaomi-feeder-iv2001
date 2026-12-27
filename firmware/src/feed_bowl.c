@@ -9,6 +9,7 @@
 #include "dispense.h"
 #include "feed_config.h"
 #include "feed_daily.h"
+#include "feed_meals.h"
 #include "time_local.h"
 #include "time_sync.h"
 #include "weight_port.h"
@@ -111,6 +112,7 @@ bool feed_daily_tick(uint32_t now_ms)
         known = false;
     }
 
+    feed_meals_poll(feed_day_key(&now), now_ms, known, bowl_g);
     return feed_daily_poll(feed_day_key(&now), known, bowl_g);
 }
 

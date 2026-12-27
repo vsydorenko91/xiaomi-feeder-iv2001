@@ -1,0 +1,22 @@
+--- a/middleware/third_party/httpd/src/proc.c
++++ b/middleware/third_party/httpd/src/proc.c
+@@ -401,15 +401,13 @@
+ #if WEB_UI_ENABLE
+     if (web_ui_is_active()
+         && strcmp(cn->actualfile, CONFIG_HTTP_HOME_HTML) == 0) {
++        /* Keep well under MAXREQUESTLENGTH (256): the stock header with
++         * Server/Date overflowed and lost the blank line terminator. */
+         snprintf(sendbuf, MAXREQUESTLENGTH - 1, HTTP_VERSION" 200 OK\r\n"
+-            "Server: %s\r\n"
+-            "Date: %s\r\n"
+-            "Pragma: no-cache\r\n"
+-            "Cache-Control: no-cache\r\n"
+             "Content-Type: text/html; charset=utf-8\r\n"
+             "Content-Encoding: gzip\r\n"
+-            "Connection: close\r\n\r\n",
+-            date, server_version);
++            "Cache-Control: no-cache\r\n"
++            "Connection: close\r\n\r\n");
+     } else
+ #endif
+     {

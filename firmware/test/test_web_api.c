@@ -175,3 +175,63 @@ void test_web_api_handle_get_status_telemetry(void)
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"battery\":\"85\""));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"mains\":\"ON\""));
 }
+
+#include "app_deferred.h"
+
+void test_web_api_classify_new_routes(void)
+{
+    TEST_ASSERT_EQUAL(WEB_API_GET_FEED_DAILY, web_api_classify("GET", "/api/feed/daily"));
+    TEST_ASSERT_EQUAL(WEB_API_GET_POWER, web_api_classify("GET", "/api/power"));
+    TEST_ASSERT_EQUAL(WEB_API_POST_POWER, web_api_classify("POST", "/api/power"));
+    TEST_ASSERT_EQUAL(WEB_API_POST_CALIBRATE, web_api_classify("POST", "/api/calibrate"));
+    TEST_ASSERT_EQUAL(WEB_API_POST_OTA, web_api_classify("POST", "/api/ota"));
+    TEST_ASSERT_EQUAL(WEB_API_POST_REBOOT, web_api_classify("POST", "/api/reboot"));
+    TEST_ASSERT_EQUAL(WEB_API_POST_FACTORY_RESET,
+                      web_api_classify("POST", "/api/factory_reset"));
+}
+
+void test_web_api_get_power_and_daily(void)
+{
+    char buf[256];
+
+    fake_config_port_reset();
+    TEST_ASSERT_TRUE(web_api_handle_get(WEB_API_GET_POWER, buf, sizeof(buf)) > 0);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"battery_type\":\"alkaline\""));
+    TEST_ASSERT_TRUE(web_api_handle_get(WEB_API_GET_FEED_DAILY, buf, sizeof(buf)) > 0);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"meals\":"));
+}
+
+void test_web_api_post_power_sets_wifi_mode(void)
+{
+    char resp[64];
+    const char *body = "{\"battery_wifi\":\"on\"}";
+
+    fake_config_port_reset();
+    TEST_ASSERT_TRUE(web_api_handle_post(WEB_API_POST_POWER, body, strlen(body),
+                                         resp, sizeof(resp)) > 0);
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":true}", resp);
+}
+
+void test_web_api_factory_reset_requires_confirm(void)
+{
+    char resp[64];
+    const char *body = "{}";
+
+    app_deferred_test_reset();
+    TEST_ASSERT_TRUE(web_api_handle_post(WEB_API_POST_FACTORY_RESET, body, strlen(body),
+                                         resp, sizeof(resp)) > 0);
+    TEST_ASSERT_NOT_NULL(strstr(resp, "confirm_required"));
+}
+
+void test_web_api_calibrate_is_deferred_single_slot(void)
+{
+    char resp[64];
+    const char *body = "{\"action\":\"zero\"}";
+
+    app_deferred_test_reset();
+    web_api_handle_post(WEB_API_POST_CALIBRATE, body, strlen(body), resp, sizeof(resp));
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":true}", resp);
+    web_api_handle_post(WEB_API_POST_REBOOT, "", 0u, resp, sizeof(resp));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "rejected"));   /* slot busy until app tick */
+    app_deferred_test_reset();
+}

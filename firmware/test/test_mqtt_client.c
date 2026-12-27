@@ -251,8 +251,8 @@ void test_connected_step_drains_enqueued_item(void)
     }
 
     mqtt = fake_mqtt_port_state();
-    /* online + 12 state snapshots + 21 discovery configs */
-    TEST_ASSERT_EQUAL_UINT(34, mqtt->publish_calls);
+    /* online + 13 state snapshots + 26 discovery configs */
+    TEST_ASSERT_EQUAL_UINT(40, mqtt->publish_calls);
     TEST_ASSERT_EQUAL_UINT(0, mqtt_outbox_pending());
 }
 

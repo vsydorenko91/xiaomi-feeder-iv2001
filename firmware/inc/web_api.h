@@ -6,7 +6,10 @@
 #define WEB_API_H
 
 #include <stddef.h>
+#include <stdbool.h>
 #include <stdint.h>
+
+#include "port_err.h"
 
 typedef enum {
     WEB_API_ROUTE_UNKNOWN = 0,
@@ -27,7 +30,20 @@ typedef enum {
     WEB_API_POST_FEED_MODE,
     WEB_API_POST_FEED_OVERFILL,
     WEB_API_POST_CONFIG,
+    WEB_API_GET_FEED_DAILY,
+    WEB_API_GET_POWER,
+    WEB_API_POST_FEED_DAILY,
+    WEB_API_POST_POWER,
+    WEB_API_POST_CALIBRATE,
+    WEB_API_POST_OTA,
+    WEB_API_POST_REBOOT,
+    WEB_API_POST_FACTORY_RESET,
 } web_api_route_t;
+
+/* Commands that must not run on the httpd task (OTA stops httpd, reboot must
+ * let the response go out, calibration touches the scale bus) are handed to
+ * the app task. Weak default refuses. */
+bool web_api_defer(web_api_route_t route, const char *body, size_t len);
 
 web_api_route_t web_api_classify(const char *method, const char *path);
 int web_api_handle_get(web_api_route_t route, char *buf, size_t len);

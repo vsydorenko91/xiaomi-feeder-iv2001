@@ -55,6 +55,10 @@
 #include "power_source_input.h"
 #include "power_source_port.h"
 #include "battery_monitor.h"
+#include "app_power.h"
+#include "app_deferred.h"
+#include "feed_meals.h"
+#include "mqtt_meal.h"
 #include "motor_cli.h"
 #include "motor_port.h"
 #include "weigh_product.h"
@@ -274,6 +278,7 @@ static void app_power_mqtt_sync(void)
 
     while (power_source_input_pop_transition(&tr)) {
         mqtt_mains_sync(tr.edge == POWER_SOURCE_EDGE_MAINS);
+        app_power_note_activity(tr.at_ms);
         battery_monitor_force_sample();
         battery_monitor_poll(tr.at_ms);
     }
@@ -471,6 +476,8 @@ bool app_test_take_btn_log(char *buf, size_t len)
     return true;
 }
 
+static bool s_swallow_next_gesture;
+
 static void app_button_apply_transitions(void)
 {
     button_transition_t tr;
@@ -478,6 +485,10 @@ static void app_button_apply_transitions(void)
     while (button_input_pop_transition(&tr)) {
         if (tr.edge == BUTTON_EDGE_DOWN) {
             app_button_log_press(tr.id);
+            if (app_power_wake_swallows_press(tr.at_ms)) {
+                /* Battery saver: the first press only lights the display. */
+                s_swallow_next_gesture = true;
+            }
         }
         button_gesture_on_transition(&tr);
     }
@@ -489,6 +500,11 @@ static void app_button_drain_gestures(void)
     bool suppress_combo_partners = false;
 
     while (button_gesture_pop(&gesture)) {
+        if (s_swallow_next_gesture) {
+            s_swallow_next_gesture = false;
+            app_log_info("power", "display wake (press ignored)");
+            continue;
+        }
         if (gesture.kind == BUTTON_GESTURE_CHILD_LOCK_TOGGLE) {
             suppress_combo_partners = true;
         } else if (suppress_combo_partners &&
@@ -530,6 +546,7 @@ void app_dispatch(const app_event_t *ev)
         break;
 
     case EVT_WIFI_STA_READY:
+        app_power_on_wifi_ready();
         display_wifi_indicator_connected();
         time_sync_on_wifi_ready();
         mqtt_client_notify_wifi_ready();
@@ -545,6 +562,8 @@ void app_dispatch(const app_event_t *ev)
         break;
 
     case EVT_WIFI_STA_FAILED:
+        app_power_on_wifi_failed(
+            (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS));
         display_wifi_indicator_off();
         break;
 
@@ -607,8 +626,18 @@ void app_dispatch(const app_event_t *ev)
 
             dispense_poll(now_ms);
             schedule_poll(now_ms);
-            if (feed_daily_tick(now_ms)) {
-                mqtt_feed_daily_publish_snapshot();
+            {
+                bool daily_changed = feed_daily_tick(now_ms);
+                feed_meal_t meal;
+                bool meal_seen = false;
+
+                while (feed_meals_pop(&meal)) {
+                    (void)mqtt_meal_publish(&meal);
+                    meal_seen = true;
+                }
+                if (daily_changed || meal_seen) {
+                    mqtt_feed_daily_publish_snapshot();
+                }
             }
             (void)ota_slot_health_poll_ms();
             time_sync_poll(now_ms);
@@ -616,10 +645,14 @@ void app_dispatch(const app_event_t *ev)
             if (!feeder_runtime_ota_active()) {
                 battery_monitor_poll(now_ms);
             }
+            app_power_tick(now_ms);
+            app_deferred_poll(now_ms);
         }
         break;
 
     case EVT_DISPENSE_REQUEST:
+        app_power_note_activity(
+            (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS));
         dispense_start_from_request(&ev->u.dispense_request);
         break;
 

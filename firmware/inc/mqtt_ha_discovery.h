@@ -66,4 +66,11 @@ void mqtt_ha_discovery_schedule(const char *device_id);
 /* Enqueue pending discovery configs while the outbox has headroom. */
 void mqtt_ha_discovery_pump(void);
 
+int mqtt_ha_format_battery_low_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_battery_type_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_battery_wifi_config(char *buf, size_t len, const char *device_id);
+
+int mqtt_ha_format_meal_event_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_meals_today_config(char *buf, size_t len, const char *device_id);
+
 #endif /* MQTT_HA_DISCOVERY_H */

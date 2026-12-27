@@ -60,6 +60,7 @@ static struct {
 
     uint32_t last_now_ms;
     bool scene_dirty;
+    bool blanked;   /* battery saver: segments off, scene kept in RAM */
 } s_pres;
 
 static void presentation_mark_scene_dirty(void)
@@ -555,6 +556,34 @@ port_err_t display_presentation_power_off(void)
     return err;
 }
 
+port_err_t display_presentation_set_blanked(bool blanked)
+{
+    const display_port_t *dp = display_port_get();
+    port_err_t err;
+
+    if (s_pres.blanked == blanked) {
+        return PORT_OK;
+    }
+    s_pres.blanked = blanked;
+    if (!blanked) {
+        return display_presentation_refresh();
+    }
+    if (dp == NULL || dp->show_fill == NULL) {
+        return PORT_ERR_IO;
+    }
+    /* Keep the rail on (front-panel buttons share it); only light nothing. */
+    err = presentation_ensure_power();
+    if (err != PORT_OK) {
+        return err;
+    }
+    return dp->show_fill(0x00u);
+}
+
+bool display_presentation_is_blanked(void)
+{
+    return s_pres.blanked;
+}
+
 port_err_t display_presentation_refresh(void)
 {
     const display_port_t *dp = display_port_get();
@@ -563,6 +592,10 @@ port_err_t display_presentation_refresh(void)
 
     if (dp == NULL || dp->show_grids == NULL) {
         return PORT_ERR_IO;
+    }
+
+    if (s_pres.blanked) {
+        return PORT_OK;
     }
 
     err = presentation_ensure_power();

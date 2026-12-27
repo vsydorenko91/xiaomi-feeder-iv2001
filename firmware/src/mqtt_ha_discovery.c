@@ -1005,6 +1005,161 @@ int mqtt_ha_format_cal_span_config(char *buf, size_t len, const char *device_id)
                                      "calibrate_span", "span");
 }
 
+int mqtt_ha_format_battery_low_config(char *buf, size_t len, const char *device_id)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, "power", state_topic, NULL,
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf, len,
+                       "{\"name\":\"Battery low\","
+                       "\"unique_id\":\"petfeeder_%s_battery_low\","
+                       "\"device_class\":\"battery\","
+                       "\"state_topic\":\"%s\","
+                       "\"value_template\":\"{{ 'ON' if value_json.level != 'normal' else 'OFF' }}\","
+                       "\"json_attributes_topic\":\"%s\","
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       device_id, state_topic, state_topic, connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+static int mqtt_ha_format_power_select(char *buf, size_t len, const char *device_id,
+                                       const char *name, const char *field,
+                                       const char *icon, const char *options)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, "power", state_topic, "cmd/power",
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf, len,
+                       "{\"name\":\"%s\","
+                       "\"unique_id\":\"petfeeder_%s_%s\","
+                       "\"icon\":\"%s\","
+                       "\"entity_category\":\"config\","
+                       "\"state_topic\":\"%s\","
+                       "\"value_template\":\"{{ value_json.%s }}\","
+                       "\"command_topic\":\"%s\","
+                       "\"command_template\":\"{\\\"%s\\\": \\\"{{ value }}\\\"}\","
+                       "\"options\":[%s],"
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       name, device_id, field, icon, state_topic, field, cmd_topic,
+                       field, options, connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+int mqtt_ha_format_battery_type_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_power_select(buf, len, device_id, "Battery type", "battery_type",
+                                       "mdi:battery-unknown",
+                                       "\"alkaline\",\"nimh\",\"lithium\"");
+}
+
+int mqtt_ha_format_battery_wifi_config(char *buf, size_t len, const char *device_id)
+{
+    return mqtt_ha_format_power_select(buf, len, device_id, "Wi-Fi on battery", "battery_wifi",
+                                       "mdi:wifi-cog",
+                                       "\"scheduled\",\"on\",\"off\"");
+}
+
+int mqtt_ha_format_meal_event_config(char *buf, size_t len, const char *device_id)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, "meal", state_topic, NULL,
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf, len,
+                       "{\"name\":\"Meal\","
+                       "\"unique_id\":\"petfeeder_%s_meal\","
+                       "\"icon\":\"mdi:food-drumstick\","
+                       "\"state_topic\":\"%s\","
+                       "\"event_types\":[\"meal\"],"
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       device_id, state_topic, connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
+int mqtt_ha_format_meals_today_config(char *buf, size_t len, const char *device_id)
+{
+    char state_topic[96];
+    char cmd_topic[96];
+    char connection_topic[96];
+    char device_block[192];
+    int written;
+
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+        return -1;
+    }
+    if (mqtt_ha_format_topics(device_id, "feed/daily", state_topic, NULL,
+                              cmd_topic, connection_topic, device_block) < 0) {
+        return -1;
+    }
+
+    written = snprintf(buf, len,
+                       "{\"name\":\"Meals today\","
+                       "\"unique_id\":\"petfeeder_%s_meals_today\","
+                       "\"icon\":\"mdi:counter\","
+                       "\"state_topic\":\"%s\","
+                       "\"value_template\":\"{{ value_json.meals | default(0) }}\","
+                       "\"state_class\":\"total_increasing\","
+                       "\"availability_topic\":\"%s\","
+                       "\"payload_available\":\"online\","
+                       "\"payload_not_available\":\"offline\","
+                       "%s}",
+                       device_id, state_topic, connection_topic, device_block);
+    if (written < 0 || (size_t)written >= len) {
+        return -1;
+    }
+    return written;
+}
+
 static const mqtt_ha_entity_t s_ha_entities[] = {
     {
         .component = "button",
@@ -1110,6 +1265,31 @@ static const mqtt_ha_entity_t s_ha_entities[] = {
         .component = "button",
         .object_id = "calibrate_span",
         .format_config = mqtt_ha_format_cal_span_config,
+    },
+    {
+        .component = "binary_sensor",
+        .object_id = "battery_low",
+        .format_config = mqtt_ha_format_battery_low_config,
+    },
+    {
+        .component = "select",
+        .object_id = "battery_type",
+        .format_config = mqtt_ha_format_battery_type_config,
+    },
+    {
+        .component = "select",
+        .object_id = "battery_wifi",
+        .format_config = mqtt_ha_format_battery_wifi_config,
+    },
+    {
+        .component = "event",
+        .object_id = "meal",
+        .format_config = mqtt_ha_format_meal_event_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "meals_today",
+        .format_config = mqtt_ha_format_meals_today_config,
     },
 };
 

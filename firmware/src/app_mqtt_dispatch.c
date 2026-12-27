@@ -21,6 +21,9 @@
 #include "mqtt_feed_mode.h"
 #include "mqtt_feed_overfill.h"
 #include "mqtt_feed_daily.h"
+#include "mqtt_power.h"
+#include "dispense.h"
+#include "app_deferred.h"
 #include "hopper_level.h"
 #include "ota_client.h"
 #include "ota_slot_health.h"
@@ -57,6 +60,7 @@ void app_mqtt_on_connected(void)
     mqtt_feed_mode_connect_snapshot();
     mqtt_feed_overfill_connect_snapshot();
     mqtt_feed_daily_connect_snapshot();
+    mqtt_power_connect_snapshot();
 }
 
 void app_mqtt_dispatch(const char *topic,
@@ -87,6 +91,7 @@ void app_mqtt_dispatch(const char *topic,
     case MQTT_ROUTE_CMD_FEED_MODE:
     case MQTT_ROUTE_CMD_FEED_OVERFILL:
     case MQTT_ROUTE_CMD_FEED_DAILY:
+    case MQTT_ROUTE_CMD_POWER:
     case MQTT_ROUTE_CMD_CALIBRATE:
     case MQTT_ROUTE_CMD_SCHEDULE_SET:
     case MQTT_ROUTE_CMD_SCHEDULE_DELETE:
@@ -101,6 +106,13 @@ void app_mqtt_dispatch(const char *topic,
                      (unsigned)len);
         if (app_cmd_dispatch(route, payload, len, device_id) != PORT_OK) {
             app_log_info("mqtt", "cmd rejected route=%s", mqtt_route_label(route));
+        }
+        break;
+    case MQTT_ROUTE_CMD_REBOOT:
+        app_log_info("mqtt", "cmd reboot");
+        if (!dispense_is_active()) {
+            app_deferred_request_reboot(
+                (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS));
         }
         break;
     default:

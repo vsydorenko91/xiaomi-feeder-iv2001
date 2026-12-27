@@ -111,8 +111,24 @@ POST body is the exact MQTT command payload for the equivalent topic.
 | POST | `/api/feed/overfill` | `cmd/feed/overfill` JSON body |
 | POST | `/api/config` | `cmd/config` time slice (`tz_rule`, `tz_label`) |
 
-Excluded from web API (MQTT-only): `cmd/ota`, `cmd/reboot`, `cmd/calibrate`,
-`cmd/display`.
+| GET | `/api/feed/daily` | — (same JSON as `.../feed/daily`) |
+| GET | `/api/power` | — (same JSON as `.../power`) |
+| POST | `/api/feed/daily` | `cmd/feed/daily` |
+| POST | `/api/power` | `cmd/power` |
+| POST | `/api/calibrate` | `cmd/calibrate` (deferred to app task) |
+| POST | `/api/ota` | `cmd/ota` `{"url","sha512"}` (deferred to app task; httpd stops during download) |
+| POST | `/api/reboot` | `cmd/reboot` (deferred, 1.5 s so the response is sent) |
+| POST | `/api/factory_reset` | body must contain `"confirm":true`; erases config and reboots into provisioning |
+
+Deferred commands use a single-slot mailbox (`app_deferred`): a second
+request before the next 1 s app tick is rejected. `/api/status` also carries
+`cal` (calibration status), `daily` and `power` objects.
+
+The gzip page uses a short response header (no `Server` / `Date`): the stock
+axhttpd header overflowed its 256-byte buffer and lost the blank line, so
+browsers saw a 200 with an empty body (`httpd_web_ui_header.patch`).
+
+Excluded from web API (MQTT-only): `cmd/display`.
 
 ### Command routing
 

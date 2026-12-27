@@ -44,6 +44,13 @@ HOST_SRCS :=              ../src/app_log.c \
              ../src/mqtt_feed_overfill.c \
              ../src/mqtt_feed_daily.c \
              ../src/feed_daily.c \
+             ../src/power_policy.c \
+             ../src/power_config.c \
+             ../src/mqtt_power.c \
+             ../src/app_power.c \
+             ../src/feed_meals.c \
+             ../src/mqtt_meal.c \
+             ../src/app_deferred.c \
              ../src/mqtt_backoff.c \
              ../src/mqtt_topics.c \
              ../src/mqtt_route.c \

@@ -81,6 +81,10 @@ mqtt_route_kind_t mqtt_route_classify(const char *topic, const char *device_id)
     if (topic_matches_cmd(topic, device_id, "feed/daily")) {
         return MQTT_ROUTE_CMD_FEED_DAILY;
     }
+
+    if (topic_matches_cmd(topic, device_id, "power")) {
+        return MQTT_ROUTE_CMD_POWER;
+    }
     if (topic_matches_cmd(topic, device_id, "reboot")) {
         return MQTT_ROUTE_CMD_REBOOT;
     }
@@ -122,6 +126,8 @@ const char *mqtt_route_label(mqtt_route_kind_t route)
         return "feed_overfill";
     case MQTT_ROUTE_CMD_FEED_DAILY:
         return "feed_daily";
+    case MQTT_ROUTE_CMD_POWER:
+        return "power";
     case MQTT_ROUTE_CMD_REBOOT:
         return "reboot";
     case MQTT_ROUTE_CMD_OTA:

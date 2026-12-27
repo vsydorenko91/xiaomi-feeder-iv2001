@@ -94,7 +94,78 @@ export function formatStatusAlerts(st) {
     const out = [];
     if (!st.time_synced) out.push({ text: 'Time not synced', tone: 'warn' });
     if (st.bowl_error) out.push({ text: 'Bowl problem', tone: 'bad' });
+    if (st.cal !== undefined && st.cal !== 'success') out.push({ text: 'Scale not calibrated', tone: 'warn' });
+    if (st.power && st.power.level === 'low') out.push({ text: 'Battery low', tone: 'warn' });
+    if (st.power && st.power.level === 'critical') out.push({ text: 'Battery critical', tone: 'bad' });
+    if (st.hopper === 'empty') out.push({ text: 'Hopper empty', tone: 'bad' });
     return out;
+}
+
+const CAL = {
+    success: ['Calibrated', 'ok'],
+    capturing_span: ['Step 2 pending', 'warn'],
+    uncalibrated: ['Not calibrated', 'bad'],
+    idle: ['Not calibrated', 'bad'],
+};
+
+export function formatCalStatus(cal) {
+    return (CAL[cal] || ['—', 'muted'])[0];
+}
+
+export function calTone(cal) {
+    return (CAL[cal] || ['—', 'muted'])[1];
+}
+
+export function dailyRows(daily) {
+    if (!daily || typeof daily !== 'object') return [];
+    const g = (v) => (v === undefined ? '—' : `${v} g`);
+    const rows = [
+        { label: 'Daily plan', value: g(daily.norm_g), tone: 'muted' },
+        { label: 'Dispensed', value: g(daily.dispensed_g), tone: 'ok' },
+        { label: 'Leftover (morning)', value: g(daily.leftover_g), tone: 'muted' },
+        { label: 'Eaten', value: g(daily.eaten_g), tone: 'ok' },
+        { label: 'Still to give', value: g(daily.remaining_g), tone: daily.remaining_g ? 'warn' : 'ok' },
+    ];
+    if (daily.meals !== undefined) {
+        rows.push({ label: 'Meals', value: `${daily.meals}${daily.meals_g ? ` · ${daily.meals_g} g` : ''}`, tone: 'ok' });
+    }
+    return rows;
+}
+
+export const BATTERY_TYPES = [
+    ['alkaline', 'Alkaline AA'],
+    ['nimh', 'NiMH rechargeable AA'],
+    ['lithium', 'Lithium AA'],
+];
+
+export const BATTERY_WIFI = [
+    ['scheduled', 'Only around feeds (save battery)'],
+    ['on', 'Always on'],
+    ['off', 'Off (button wakes it)'],
+];
+
+export function buildPowerBody({ battery_type, battery_wifi }) {
+    const b = {};
+    if (battery_type) b.battery_type = battery_type;
+    if (battery_wifi) b.battery_wifi = battery_wifi;
+    return b;
+}
+
+export function buildDailyBody(enabled) {
+    return { enabled: Boolean(enabled) };
+}
+
+export function buildCalibrateBody(action) {
+    if (action !== 'zero' && action !== 'span') throw new Error('bad action');
+    return { action };
+}
+
+export function validateOtaInput(url, sha512) {
+    const u = String(url || '').trim();
+    const h = String(sha512 || '').trim().toLowerCase();
+    if (!/^https?:\/\/[^\s]+$/.test(u)) return { ok: false, error: 'URL must start with http:// or https://' };
+    if (!/^[0-9a-f]{128}$/.test(h)) return { ok: false, error: 'SHA-512 must be 128 hex characters' };
+    return { ok: true, body: { url: u, sha512: h } };
 }
 
 function wireText(wire, empty, unknown) {
@@ -166,6 +237,9 @@ export function statusStateRows(st) {
     }
     if (st.mains !== undefined) {
         rows.push({ label: 'Power', value: formatMainsWire(st.mains), tone: st.mains === 'ON' ? 'ok' : 'muted' });
+    }
+    if (st.cal !== undefined) {
+        rows.push({ label: 'Scale', value: formatCalStatus(st.cal), tone: calTone(st.cal) });
     }
     return rows;
 }

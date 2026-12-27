@@ -9,6 +9,13 @@
 #include "web_proc.h"
 #include "web_api.h"
 #include "web_api_cgi.h"
+#include "app_deferred.h"
+#include "provision.h"
+
+bool app_board_factory_reset(void)
+{
+    return provision_factory_reset();
+}
 #include "web_ui.h"
 
 #define WEB_API_RESP_MAX   4096

@@ -139,3 +139,36 @@ UART2 (CS1270) and ADC init stay deferred to later features.
 - Bench hook: UART / telnet `sys hang` disables interrupts and spins so the
   reset path can be observed ([uart-console.md](uart-console.md) § `sys`
   commands).
+
+## Battery policy
+
+`power_policy` (pure) + `app_power` (glue, 1 s housekeeping tick).
+Scheduled and manual dispensing are never gated by the policy.
+
+| Item | Mains | Battery |
+|------|-------|---------|
+| Display | always lit | lit for 30 s after activity (10 s when critical); lit while dispensing / OTA. Segments off via TM1637 (rail stays on — front-panel buttons share it). First button press after blanking only wakes the display. |
+| Wi-Fi `scheduled` (default) | on | up 2 min before a slot, during dispense, 3 min after activity, and a 3 min check-in every hour |
+| Wi-Fi `on` | on | on |
+| Wi-Fi `off` | on | only 3 min after a button press |
+| Level `low` (≤ 10 %) | — | reported; behaviour as above |
+| Level `critical` (≤ 5 %) | — | Wi-Fi only 1 min after a button press, regardless of mode |
+
+Settings persist in config group `power`: `batt_chemistry`
+(`alkaline` / `nimh` / `lithium` percentage curves) and `battery_wifi`.
+
+### Wi-Fi supervisor
+
+Whenever Wi-Fi is wanted but not linked and the STA worker is idle, reconnect
+with backoff 30 s → 300 s (doubling, reset on success). Covers routers that
+boot slower than the feeder after an outage, and link loss.
+
+### MQTT
+
+| Topic | Retained | Payload |
+|-------|----------|---------|
+| `.../power` | yes | `{"level":"normal","battery_type":"alkaline","battery_wifi":"scheduled","display":true}` |
+| `.../cmd/power` | — | `{"battery_type":"nimh"}` and/or `{"battery_wifi":"on"}` |
+
+HA discovery: `binary_sensor` battery low (`level != normal`), `select`
+battery type, `select` Wi-Fi on battery.

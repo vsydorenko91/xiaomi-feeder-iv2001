@@ -14,6 +14,7 @@
 #include "feed_bowl.h"
 #include "feed_config.h"
 #include "feed_daily.h"
+#include "feed_meals.h"
 #include "mqtt_feed_daily.h"
 #include "mqtt_json.h"
 #include "mqtt_outbox.h"
@@ -21,7 +22,7 @@
 #include "port_err.h"
 
 static char s_topic[96];
-static char s_last_payload[160];
+static char s_last_payload[200];
 static bool s_last_payload_valid;
 
 bool mqtt_feed_daily_format_snapshot(char *buf, size_t len)
@@ -38,13 +39,16 @@ bool mqtt_feed_daily_format_snapshot(char *buf, size_t len)
     written = snprintf(buf,
                        len,
                        "{\"enabled\":%s,\"norm_g\":%lu,\"leftover_g\":%u,"
-                       "\"dispensed_g\":%u,\"eaten_g\":%u,\"remaining_g\":%lu}",
+                       "\"dispensed_g\":%u,\"eaten_g\":%u,\"remaining_g\":%lu,"
+                       "\"meals\":%u,\"meals_g\":%u}",
                        feed_config_daily_norm_enabled_get() ? "true" : "false",
                        (unsigned long)norm,
                        (unsigned)feed_daily_leftover_g(),
                        (unsigned)feed_daily_dispensed_g(),
                        (unsigned)feed_daily_eaten_g(),
-                       (unsigned long)remaining);
+                       (unsigned long)remaining,
+                       (unsigned)feed_meals_today_count(),
+                       (unsigned)feed_meals_today_g());
     if (written <= 0 || (size_t)written >= len) {
         return false;
     }
@@ -54,7 +58,7 @@ bool mqtt_feed_daily_format_snapshot(char *buf, size_t len)
 
 static bool mqtt_feed_daily_publish(void)
 {
-    char payload[160];
+    char payload[200];
 
     if (s_topic[0] == '\0') {
         return false;

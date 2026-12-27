@@ -10,6 +10,8 @@
 
 bool battery_monitor_poll(uint32_t now_ms);
 void battery_monitor_force_sample(void);
+bool battery_monitor_last_pct(uint8_t *pct);
+uint16_t battery_monitor_last_mv(void);
 
 void battery_monitor_test_reset(void);
 

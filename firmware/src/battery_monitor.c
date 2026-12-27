@@ -12,6 +12,7 @@
 #include "mqtt_battery.h"
 #include "mqtt_battery_voltage.h"
 #include "port_err.h"
+#include "power_config.h"
 #include "power_source_input.h"
 
 #define BATTERY_MONITOR_INTERVAL_BATTERY_MS  60000u
@@ -20,6 +21,9 @@
 static uint32_t s_last_sample_ms;
 static bool s_force_sample;
 static bool s_has_last_sample_ms;
+static bool s_pct_known;
+static uint8_t s_pct;
+static uint16_t s_pack_mv;
 
 static uint32_t battery_monitor_interval_ms(void)
 {
@@ -91,11 +95,15 @@ bool battery_monitor_poll(uint32_t now_ms)
     s_has_last_sample_ms = true;
 
     mqtt_battery_voltage_sync(pack_mv, force);
+    s_pack_mv = pack_mv;
 
     if (pack_mv == 0u) {
+        s_pct_known = false;
         mqtt_battery_sync(false, 0u, force);
     } else {
-        pct = battery_pct_from_mv(pack_mv, battery_pct_default_chemistry());
+        pct = battery_pct_from_mv(pack_mv, power_config_chemistry_get());
+        s_pct_known = true;
+        s_pct = pct;
         mqtt_battery_sync(true, pct, force);
     }
 
@@ -107,8 +115,27 @@ void battery_monitor_force_sample(void)
     s_force_sample = true;
 }
 
+bool battery_monitor_last_pct(uint8_t *pct)
+{
+    if (!s_pct_known) {
+        return false;
+    }
+    if (pct != NULL) {
+        *pct = s_pct;
+    }
+    return true;
+}
+
+uint16_t battery_monitor_last_mv(void)
+{
+    return s_pack_mv;
+}
+
 void battery_monitor_test_reset(void)
 {
+    s_pct_known = false;
+    s_pct = 0u;
+    s_pack_mv = 0u;
     s_last_sample_ms = 0u;
     s_force_sample = false;
     s_has_last_sample_ms = false;
