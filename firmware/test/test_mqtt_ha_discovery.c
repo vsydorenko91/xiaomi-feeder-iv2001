@@ -569,7 +569,7 @@ void test_mqtt_ha_format_problem_entities(void)
     TEST_ASSERT_GREATER_THAN(0, mqtt_ha_format_daily_limit_config(buf, sizeof(buf), TEST_DEVICE_ID));
     assert_common(buf, "daily_limit");
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"command_topic\":\"petfeeder/ddeeff/cmd/feed_limit\""));
-    TEST_ASSERT_NOT_NULL(strstr(buf, "\"max\":2000"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"max\":2000,\"step\":1,"));
 
     TEST_ASSERT_GREATER_THAN(0, mqtt_ha_format_not_eaten_config(buf, sizeof(buf), TEST_DEVICE_ID));
     assert_common(buf, "not_eaten_h");

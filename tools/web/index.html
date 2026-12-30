@@ -196,6 +196,7 @@ h1 {
 }
 
 .alerts {
+  & .badge { white-space: normal; border-radius: 10px; }
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -934,8 +935,9 @@ body.locked :is(.tabs, .tab-body, #refreshBtn) {
   }
 }
 
-body:not(.fr) .help[data-lang="fr"],
-body.fr .help[data-lang="en"] {
+html:not([lang="ru"]) .help[data-lang="ru"],
+html:not([lang="fr"]) .help[data-lang="fr"],
+html:not([lang="en"]) .help[data-lang="en"] {
   display: none;
 }
 
@@ -956,7 +958,13 @@ pre.log {
   }
 }
 
+html[lang="ru"] .tabs { flex-wrap: wrap; border-radius: 18px; }
+html[lang="ru"] .tabs label { flex: 1 0 auto; }
+html[lang="ru"] .day-dot { font-size: .68rem; }
+html[lang="ru"] button { white-space: normal; }
 @media (max-width: 30rem) {
+  html[lang="ru"] .tabs label { flex-basis: 29%; }
+  html[lang="ru"] .row { flex-wrap: wrap; }
   .fields {
     grid-template-columns: 1fr;
   }
@@ -1071,7 +1079,7 @@ pre.log {
 <input type="number" id="btnG" min="5" max="150">
 </label>
 <label>Daily limit (g, 0 = off)
-<input type="number" id="dailyMax" min="0" max="2000" step="10">
+<input type="number" id="dailyMax" min="0" max="2000" step="1">
 </label>
 <label>Not-eaten alert (h, 0 = off)
 <input type="number" id="notEatenH" min="0" max="24">
@@ -1191,6 +1199,7 @@ pre.log {
 <select id="langSel">
 <option value="fr">Français</option>
 <option value="en">English</option>
+<option value="ru">Русский</option>
 </select>
 </label>
 </div>
@@ -1251,8 +1260,42 @@ pre.log {
 </section>
 </div>
 <div id="pane-help" class="tab-pane">
+<section class="panel help" data-lang="ru">
+<h2>Как работает кормушка</h2>
+<p>В режиме «С досыпкой по весу» недовес увеличивает цель следующей выдачи по расписанию, перевес уменьшает её. Поправка не превышает половины планового веса и одной механической порции. В полночь она сбрасывается. Пропущенные кормления не наверстываются. Ручная выдача и калибровка учитываются только в суточном лимите.</p>
+<h3>Вес порции</h3>
+<p>Механизм выдаёт корм целыми порциями. Сначала кормушка считает, что одна порция весит около 10 г. После каждой успешной выдачи она уточняет оценку по показаниям весов. Фактический вес может отличаться от заданного.</p>
+<p>В режиме «С досыпкой по весу» кормушка взвешивает миску до и после выдачи. Если корма мало, она может досыпать ещё до двух раз. В режиме «Без досыпки» результат попадает в историю без дополнительной выдачи.</p>
+<p>Чтобы измерить порцию сразу, выберите «Настройки» → «Порция» → «Калибровать». В миску попадут три порции корма. Для калибровки самих весов используйте раздел «Весы» и пустую штатную миску весом 350 г.</p>
+<h3>Расписание и ограничения</h3>
+<ul>
+<li>Кнопка «Выдать следующую порцию сейчас» переносит ближайшее кормление за сегодня на текущее время. В назначенное время повторной выдачи не будет.</li>
+<li>Защита от переполнения пропускает кормление по расписанию, если вес корма в миске достиг порога.</li>
+<li>Суточный лимит учитывает выданный корм. Если до лимита осталось меньше одной расчётной порции, выдача не начнётся.</li>
+<li>Если после последней выдачи вес корма за указанное время уменьшился менее чем на 5 г, появится предупреждение. При значении 0 оповещения отключены.</li>
+<li>Чтобы снять блокировку, удерживайте кнопки сброса и выдачи одновременно 3 секунды.</li>
+</ul>
+<h3>Состояния кормлений</h3>
+<p>В расписании видно, ожидается ли выдача, идёт ли она сейчас или уже завершена. Отдельно отмечаются пропуски по команде, из-за полной миски или лимита. Если время прошло без выдачи, например из-за отключения питания, появится отметка «пропущено».</p>
+<h3>Если механизм заклинило</h3>
+<p>При перегрузке или отсутствии сигнала датчика вращения мотор на секунду включается в обратном направлении. После трёх неудачных попыток кормушка останавливает выдачу.</p>
+<h3>Коды ошибок</h3>
+<p>На экране чередуются Err, код и вес. В Home Assistant за неполадки отвечает датчик Problem. Кнопка «Снять предупреждение» подтверждает прочтение сообщения.</p>
+<dl>
+<dt>E1 · Ошибка выдачи</dt><dd>Проверьте бункер и механизм. Причина указана в разделе «Система» → «История выдач». Ошибка исчезнет после успешной выдачи.</dd>
+<dt>E2 · Бункер пуст</dt><dd>Досыпьте корм.</dd>
+<dt>E3 · Миска отсутствует</dt><dd>Корм был выдан без миски. Установите её на весы.</dd>
+<dt>E4 · Связь потеряна</dt><dd>Соединение с MQTT отсутствовало больше пяти минут. Проверьте Wi-Fi и брокер.</dd>
+<dt>E5 · Время не синхронизировано</dt><dd>Расписание не работает без точного времени. Проверьте Wi-Fi и сервер NTP в разделе «Система» → «Время».</dd>
+<dt>E7 · Кот не ел</dt><dd>Вес корма почти не изменился. Проверьте миску и самочувствие кота.</dd>
+<dt>E9 · Задача зависла</dt><dd>Сохраните журнал из раздела «Система» → «Диагностика» и перезагрузите кормушку.</dd>
+</dl>
+<h3>Обновление</h3>
+<p>Поместите <code>petfeeder_a.bin</code> и <code>petfeeder_b.bin</code> в указанную папку прошивки. Нажмите «Установить обновление». Кормушка запишет образ в другой банк и перезагрузится.</p>
+</section>
 <section class="panel help" data-lang="fr">
 <h2>Comment ça marche</h2>
+<p>En mode compensé, le repas suivant tient compte de l’écart mesuré, dans la limite d’une portion et de la moitié du repas prévu. Le solde revient à zéro à minuit. Les repas sautés ne sont pas rattrapés. Les distributions manuelles et la calibration comptent uniquement pour le plafond quotidien.</p>
 <h3>Un repas</h3>
 <p>À l'heure prévue, la vis tourne d'un « trou » par portion (≈10 g au départ). Un capteur compte les trous ; la balance pèse avant et après. En mode <b>Compensé</b>, s'il manque des grammes, la gamelle rajoute des portions (2 compléments maximum). En mode <b>Simple</b>, elle ne pèse que pour l'historique.</p>
 <p>La <b>taille de portion</b> s'ajuste toute seule à chaque repas pesé réussi (moyenne glissante). <b>Calibrer</b> la fixe directement.</p>
@@ -1276,7 +1319,6 @@ pre.log {
 <dt>E3 Gamelle absente</dt><dd>Un repas a été servi sans gamelle sur la balance. Remets-la.</dd>
 <dt>E4 Connexion perdue</dt><dd>MQTT coupé plus de 5 min (la durée s'affiche au retour). Vérifie le Wi-Fi et le broker.</dd>
 <dt>E5 Heure non synchronisée</dt><dd>Sans heure, le planning ne tourne pas. Vérifie le Wi-Fi et le serveur NTP (Système → Heure).</dd>
-<dt>E6 Plafond atteint</dt><dd>Un repas a été réduit ou refusé. S'efface à minuit.</dd>
 <dt>E7 N'a pas mangé</dt><dd>La gamelle n'a pas baissé après un repas. S'efface dès que l'animal mange.</dd>
 <dt>E9 Tâche bloquée</dt><dd>Une partie du firmware ne répond plus. Envoie le journal (Système → Diagnostic) puis redémarre.</dd>
 </dl>
@@ -1285,6 +1327,7 @@ pre.log {
 </section>
 <section class="panel help" data-lang="en">
 <h2>How it works</h2>
+<p>Compensated mode adjusts the next scheduled target for measured shortfalls or excess, by at most half the planned meal and one portion. The balance resets at midnight. Skipped meals add nothing. Manual feeds and calibration only count toward the daily limit.</p>
 <h3>A meal</h3>
 <p>At the scheduled time the auger turns one "hole" per portion (≈10 g to start). A sensor counts the holes; the scale weighs before and after. In <b>Compensated</b> mode, missing grams are topped up with extra portions (2 top-ups at most). In <b>Open loop</b> mode it weighs only for the history.</p>
 <p>The <b>portion size</b> adjusts itself after every weighed successful meal (moving average). <b>Calibrate</b> sets it directly.</p>
@@ -1308,7 +1351,6 @@ pre.log {
 <dt>E3 Bowl missing</dt><dd>A meal was served without the bowl on the scale. Put it back.</dd>
 <dt>E4 Connection lost</dt><dd>MQTT down for more than 5 min (the length shows once back). Check Wi-Fi and the broker.</dd>
 <dt>E5 Time not synced</dt><dd>Without time the schedule cannot run. Check Wi-Fi and the NTP server (System → Time).</dd>
-<dt>E6 Daily limit reached</dt><dd>A meal was shortened or refused. Clears at midnight.</dd>
 <dt>E7 Not eaten</dt><dd>The bowl did not go down after a meal. Clears as soon as the pet eats.</dd>
 <dt>E9 Task stalled</dt><dd>Part of the firmware stopped responding. Send the log (System → Diagnostics) then reboot.</dd>
 </dl>
@@ -1373,10 +1415,11 @@ const STATIC_ATTR = [];
 function applyLang(lang) {
   LANG = lang;
   document.documentElement.lang = lang;
-  document.body.classList.toggle('fr', lang === 'fr');
+  document.title = T('Pet Feeder');
+  $('tzSel').lastElementChild.textContent = T('Custom…');
   for (const [n, key, raw] of STATIC_TEXT) n.data = raw.replace(key, T(key));
   for (const [el, a, v] of STATIC_ATTR) el.setAttribute(a, T(v));
-  document.querySelectorAll('#days .chip span').forEach((sp, i) => { sp.textContent = T(DAYS[i])[0]; sp.title = T(DAYS[i]); });
+  document.querySelectorAll('#days .chip span').forEach((sp, i) => { sp.textContent = LANG === 'ru' ? T(DAYS[i]) : T(DAYS[i])[0]; sp.title = T(DAYS[i]); });
   $('langSel').value = lang;
 }
 document.addEventListener('click', (e) => { lastPanel = e.target.closest('.panel') || lastPanel; }, true);
@@ -1467,7 +1510,7 @@ function renderStatus(st) {
   const parts = formatNextFeedParts(st.next);
   $('nextMeta').textContent = T(parts.headline);
   const main = $('nextMain');
-  main.textContent = parts.detail || '';
+  main.textContent = T(parts.detail) || '';
   main.hidden = !parts.detail;
   const prog = formatProgress(st.progress);
   $('progress').textContent = prog ? T(prog) : '';
@@ -1549,13 +1592,13 @@ function renderSettings(st) {
   if (st.portion) {
     $('portionG').textContent = st.portion.g;
     portionG = st.portion.g;
-    $('btnG').placeholder = `${st.portion.g} g`;
+    $('btnG').placeholder = T(`${st.portion.g} g`);
     const ps = { ok: ['calibrated', 'calibrée'], learned: ['learned from meals', 'apprise des repas'], failed: ['last calibration failed', 'dernière calibration ratée'], running: ['calibrating…', 'calibration…'] }[st.portion.status] || ['default', 'par défaut'];
-    $('portionSt').textContent = `(${ps[LANG === 'fr' ? 1 : 0]})`;
+    $('portionSt').textContent = `(${T(ps[LANG === 'fr' ? 1 : 0])})`;
   }
   if (st.scale) {
     const sc = { calibrated: ['done', 'faite'], zero_only: ['zero done, span missing', 'zéro fait, étalon manquant'] }[st.scale] || ['not calibrated', 'non calibrée'];
-    $('scaleSt').textContent = sc[LANG === 'fr' ? 1 : 0];
+    $('scaleSt').textContent = T(sc[LANG === 'fr' ? 1 : 0]);
   }
   if (document.activeElement !== $('childLock')) $('childLock').checked = !!st.child_lock;
   $('eatenVal').textContent = st.eaten_today !== undefined && st.eaten_today !== '' ? st.eaten_today : '—';
@@ -1565,7 +1608,7 @@ function renderSettings(st) {
     $('fwBank').textContent = st.ota.bank;
     $('otaSt').textContent = `${T(st.ota.state)}${st.ota.pct ? ` ${st.ota.pct}%` : ''}${st.ota.error ? ` — ${st.ota.error}` : ''}`;
   }
-  $('pwSt').textContent = st.network && st.network.password ? (LANG === 'fr' ? 'défini' : 'set') : (LANG === 'fr' ? 'aucun' : 'none');
+  $('pwSt').textContent = st.network && st.network.password ? (LANG === 'fr' ? 'défini' : T('set')) : (LANG === 'fr' ? 'aucun' : T('none'));
   const pb = st.problem || {};
   $('problemBox').hidden = !pb.active;
   $('problemText').textContent = pb.active ? `${(pb.codes || []).join(' ')} — ${T(pb.text)}` : '';
@@ -1642,20 +1685,20 @@ async function loadSchedule() {
     const skipCtrl = slotSkipControl(s, deviceLocalTime);
     card.innerHTML = `<div class="slot-main">
 <div class="slot-top row between">
-<span class="slot-when">${formatSlotSummary(s.time, s.g)}</span>
+<span class="slot-when">${T(formatSlotSummary(s.time, s.g))}</span>
 ${badge(T(formatSlotState(s.state)), slotStateTone(s.state))}
 </div>
 <div class="day-dots">${slotDayBadges(s.repeat_days, todayDow).map((d) =>
-  `<span class="${dayDotClass(d)}" title="${T(d.label)}">${T(d.label)[0]}</span>`).join('')}</div>
+  `<span class="${dayDotClass(d)}" title="${T(d.label)}">${LANG === 'ru' ? T(d.label) : T(d.label)[0]}</span>`).join('')}</div>
 </div>
 <div class="slot-foot row between">
 <div class="slot-actions">
-<label class="tog slot-en"><input type=checkbox data-toggle${s.enabled ? ' checked' : ''} aria-label=Enabled></label>
+<label class="tog slot-en"><input type=checkbox data-toggle${s.enabled ? ' checked' : ''} aria-label="${T('Enabled')}"></label>
 ${skipCtrl ? `<button type=button class="icon skip${skipCtrl.active ? ' on' : ''}" data-skip aria-label="${T(skipCtrl.label)}" title="${T(skipCtrl.label)}">${SVG.skip}</button>` : ''}
 </div>
 <div class="slot-tools">
-<button type=button class="icon" data-edit aria-label="Edit">${SVG.pen}</button>
-<button type=button class="icon" data-del aria-label="Delete">${SVG.del}</button>
+<button type=button class="icon" data-edit aria-label="${T('Edit')}">${SVG.pen}</button>
+<button type=button class="icon" data-del aria-label="${T('Delete')}">${SVG.del}</button>
 </div>
 </div>`;
     card.querySelector('[data-edit]').onclick = (e) => { e.stopPropagation(); openEditSlotEditor(s); };

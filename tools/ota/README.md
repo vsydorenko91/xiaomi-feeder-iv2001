@@ -36,18 +36,15 @@ before running. Existing env values are not overwritten.
 Bench logs land in `tools/ota/logs/<run-id>/` (gitignored). Set
 `OTA_LOG_KEEP=0` to delete successful runs on exit.
 
-## Simplest way: `push.py` (no mosquitto, no manual JSON)
+## Hop detection
 
-```bash
-python3 tools/ota/push.py --broker <mqtt-host> --user <u> --password <p> \
-    --device-id 768722 --firmware-dir firmware/flash
-```
+A hop succeeds when the device reports the target bank **and** activity from
+this hop was seen. Any successful image GET counts as activity: 200 for
+a full download, 206 for a Range resume. GETs are counted from just before the
+OTA command is published. With a serial port attached, `[ota]` log lines count
+too. Without one, hops and round trips run on MQTT and the HTTP log alone.
 
-It reads the retained `ota/status` to learn which bank is running, serves the
-*other* image from this machine, publishes `cmd/ota` with the SHA-512 and
-prints progress until the device reboots into the new bank. Standard library
-only. The device refuses the update while a dispense is running
-(`error: busy_dispense`).
+`make test-tools` covers this with a simulated feeder.
 
 ## Commands
 

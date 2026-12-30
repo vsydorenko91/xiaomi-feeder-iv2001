@@ -64,3 +64,14 @@ starts at 0. Factory reset erases the group.
 Retained `.../eaten_today` — see [mqtt-protocol.md](mqtt-protocol.md) §
 Eaten today. Display mode `eaten_today` shows the rounded whole grams
 ([display-presentation.md](display-presentation.md)).
+
+## Meal sessions
+
+A settled decrease accepted by eaten-today starts a meal. Further drops
+within 120 seconds of the previous drop belong to the same meal. Persist
+the count at the start. Reset it on local day change and manual reset.
+The active session is volatile. Duration measures the interval between
+the first and last detected drops, excluding the closing timeout.
+Publish the count on retained meals_today and the closing event on
+non-retained meal (event_type meal, grams, duration_s). A reboot restores
+the count without replaying an event.

@@ -32,7 +32,10 @@ iv2001_relpath() {
     return 0
 }
 
-mapfile -t HOST_SRC_NAMES < <(
+HOST_SRC_NAMES=()
+while IFS= read -r entry; do
+    HOST_SRC_NAMES+=("$entry")
+done < <(
     grep -E '[[:space:]]+\.\./src/[^[:space:]]+' firmware/test/Makefile \
         | sed -E 's|.*/([^[:space:]]+)$|\1|' \
         | sort -u
@@ -50,7 +53,10 @@ host_src_is_linked() {
     return 1
 }
 
-mapfile -t CHANGED < <(
+CHANGED=()
+while IFS= read -r entry; do
+    CHANGED+=("$entry")
+done < <(
     {
         git diff --name-only HEAD 2>/dev/null || true
         git diff --cached --name-only 2>/dev/null || true
@@ -62,7 +68,7 @@ if ((${#CHANGED[@]} == 0)); then
     exit 0
 fi
 
-mapfile -t TRIGGER_PATHS < <(
+collect_trigger_paths() {
     for path in "${CHANGED[@]}"; do
         local_path=""
         if ! local_path="$(iv2001_relpath "$path")"; then
@@ -79,7 +85,12 @@ mapfile -t TRIGGER_PATHS < <(
                 ;;
         esac
     done | sort -u
-)
+}
+
+TRIGGER_PATHS=()
+while IFS= read -r entry; do
+    TRIGGER_PATHS+=("$entry")
+done < <(collect_trigger_paths)
 
 if ((${#TRIGGER_PATHS[@]} == 0)); then
     exit 0

@@ -13,6 +13,15 @@
 
 static weight_dg_t s_total_dg;
 static uint32_t s_day;
+static uint32_t s_meals, s_first_ms, s_last_ms;
+static weight_dg_t s_seen_dg, s_session_dg;
+
+static void meals_reset(void)
+{
+    s_meals = 0u;
+    s_seen_dg = 0;
+    s_session_dg = 0;
+}
 static weight_dg_t s_ref_dg;
 static bool s_ref_valid;
 static weight_dg_t s_win[EATEN_TODAY_SETTLE_SAMPLES];
@@ -33,6 +42,8 @@ static void eaten_today_persist(void)
     (void)cfg->write(CONFIG_GROUP_EATEN, CONFIG_KEY_EATEN_DG, buf);
     (void)snprintf(buf, sizeof(buf), "%u", (unsigned)EATEN_TODAY_SCHEMA_VERSION);
     (void)cfg->write(CONFIG_GROUP_EATEN, CONFIG_KEY_EATEN_VER, buf);
+    (void)snprintf(buf, sizeof(buf), "%lu", (unsigned long)s_meals);
+    (void)cfg->write(CONFIG_GROUP_EATEN, "meals", buf);
 }
 
 static bool eaten_today_read_u32(const char *key, uint32_t *out)
@@ -67,6 +78,7 @@ void eaten_today_init(uint32_t day_key)
         /* Totals written by an older firmware may include calibration artefacts. */
         s_day = day_key;
         s_total_dg = 0;
+        meals_reset();
         eaten_today_persist();
         return;
     }
@@ -79,11 +91,14 @@ void eaten_today_init(uint32_t day_key)
     if (day_key != 0u && day != 0u && day != day_key) {
         s_day = day_key;
         s_total_dg = 0;
+        meals_reset();
         eaten_today_persist();
         return;
     }
     s_day = (day != 0u) ? day : day_key;
     s_total_dg = (weight_dg_t)dg;
+    s_seen_dg = s_total_dg;
+    (void)eaten_today_read_u32("meals", &s_meals);
 }
 
 static void eaten_today_rollover(uint32_t day_key)
@@ -97,6 +112,7 @@ static void eaten_today_rollover(uint32_t day_key)
     } else if (s_day != day_key) {
         s_day = day_key;
         s_total_dg = 0;
+        meals_reset();
         eaten_today_persist();
     }
 }
@@ -104,6 +120,7 @@ static void eaten_today_rollover(uint32_t day_key)
 void eaten_today_reset(void)
 {
     s_total_dg = 0;
+    meals_reset();
     eaten_today_invalidate();
     eaten_today_persist();
 }
@@ -181,6 +198,33 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
     }
 }
 
+uint32_t eaten_today_meals(void)
+{
+    return s_meals;
+}
+
+bool eaten_today_meal_tick(uint32_t now_ms, weight_dg_t *amount, uint32_t *duration_s)
+{
+    bool closed = false;
+    if (s_session_dg > 0 && (uint32_t)(now_ms - s_last_ms) >= 120000u) {
+        *amount = s_session_dg;
+        *duration_s = (s_last_ms - s_first_ms) / 1000u;
+        s_session_dg = 0;
+        closed = true;
+    }
+    if (s_total_dg > s_seen_dg) {
+        if (s_session_dg == 0) {
+            s_first_ms = now_ms;
+            s_meals++;
+            eaten_today_persist();
+        }
+        s_session_dg += s_total_dg - s_seen_dg;
+        s_last_ms = now_ms;
+        s_seen_dg = s_total_dg;
+    }
+    return closed;
+}
+
 weight_dg_t eaten_today_total_dg(void)
 {
     return s_total_dg;
@@ -199,6 +243,7 @@ uint32_t eaten_today_day_key_now(void)
 void eaten_today_test_reset(void)
 {
     s_total_dg = 0;
+    meals_reset();
     s_day = 0u;
     s_ref_dg = 0;
     s_ref_valid = false;

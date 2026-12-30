@@ -477,6 +477,12 @@ int web_admin_export(char *buf, size_t len)
 static char s_lang[4];
 static bool s_lang_loaded;
 
+static bool supported_lang(const char *lang)
+{
+    return lang != NULL && (strcmp(lang, "fr") == 0 || strcmp(lang, "en") == 0 ||
+                            strcmp(lang, "ru") == 0);
+}
+
 const char *web_admin_lang(void)
 {
     const config_port_t *cfg = config_port_get();
@@ -485,7 +491,7 @@ const char *web_admin_lang(void)
         s_lang_loaded = true;
         s_lang[0] = '\0';
         if (cfg == NULL || cfg->read(CONFIG_GROUP_SYSTEM, "lang", s_lang, sizeof(s_lang)) != PORT_OK ||
-            (strcmp(s_lang, "fr") != 0 && strcmp(s_lang, "en") != 0)) {
+            !supported_lang(s_lang)) {
             s_lang[0] = '\0';
         }
     }
@@ -496,7 +502,7 @@ bool web_admin_set_lang(const char *lang)
 {
     const config_port_t *cfg = config_port_get();
 
-    if (lang == NULL || (strcmp(lang, "fr") != 0 && strcmp(lang, "en") != 0) || cfg == NULL ||
+    if (!supported_lang(lang) || cfg == NULL ||
         cfg->write(CONFIG_GROUP_SYSTEM, "lang", lang) != PORT_OK) {
         return false;
     }

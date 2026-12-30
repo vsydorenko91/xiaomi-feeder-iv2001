@@ -169,8 +169,8 @@ reloaded. Untouched fields follow the device.
 
 ### Language
 
-All labels exist in English and French. The language is `status.lang`; when
-unset, French if the browser language starts with `fr`, else English. A
+All labels exist in English, French and Russian. The language is `status.lang`; when
+unset, match browser prefixes `ru` and `fr`, otherwise use English. A
 selector in **System → Language** saves it (`POST /api/lang`) for every
 browser.
 

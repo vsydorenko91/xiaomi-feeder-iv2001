@@ -107,7 +107,7 @@ static void fake_config_fill_to_capacity(void)
     char key[8];
     size_t i;
 
-    for (i = 0; i < 16u; i++) {
+    for (i = 0; i < FAKE_MAX_ENTRIES; i++) {
         (void)snprintf(key, sizeof(key), "k%zu", i);
         TEST_ASSERT_EQUAL(PORT_OK, cfg->write("dummy", key, "1"));
     }

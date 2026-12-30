@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatHistoryRow, formatUptime, buildFeedLimitBody, slotStateTone } from './logic.mjs';
+import { formatStatusAlerts, formatHistoryRow, formatUptime, buildFeedLimitBody, slotStateTone } from './logic.mjs';
 
 describe('health helpers', () => {
+    it('reports the limit only when a whole portion cannot fit', () => {
+        const alerts = (max, today, portion) => formatStatusAlerts({
+            time_synced: true, limit: {daily_max_g: max, today_g: today}, portion: {g: portion},
+        });
+        assert.equal(alerts(48, 44, '6.4')[0].tone, 'muted');
+        assert.deepEqual(alerts(48, 42, '6.0'), []);
+        assert.deepEqual(alerts(0, 44, '6.4'), []);
+        assert.deepEqual(alerts(48, 44, undefined), []);
+    });
     it('formats a stuck feed with its reason', () => {
         const row = formatHistoryRow({ t: 0, src: 's', want: 30, got: 0, meas: 1, res: 'stuck', por: 3, pul: 1, aj: 3, why: 'antijam', jam: 'stall', ok: 40, busy: 2, err: 0, ma: 282, dur: 31, mqtt: 0, bowl: 1 });
         assert.equal(row.source, 'Schedule');
@@ -34,4 +43,12 @@ describe('health helpers', () => {
         assert.equal(slotStateTone('failed'), 'bad');
         assert.equal(slotStateTone('skipped_limit'), 'warn');
     });
+});
+
+it('shows signed schedule corrections in grams and accepts old records', () => {
+    const row = {src: 's', want: 8, got: 12, res: 'ok', meas: 1, por: 2, pul: 2};
+    assert.doesNotMatch(formatHistoryRow(row).detail, /adjustment/);
+    const changed = formatHistoryRow({...row, adjust_dg: 20, carry_dg: -20});
+    assert.match(changed.detail, /adjustment \+2 g/);
+    assert.match(changed.detail, /balance -2 g/);
 });

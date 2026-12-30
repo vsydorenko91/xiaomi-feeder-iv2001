@@ -1,5 +1,6 @@
 #ifndef FAKE_CONFIG_PORT_H
 #define FAKE_CONFIG_PORT_H
+#define FAKE_MAX_ENTRIES 48u
 
 #include "config_port.h"
 

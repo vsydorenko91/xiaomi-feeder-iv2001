@@ -9,7 +9,7 @@ serves:
 
 A dispense request carries a **target_grams** value (clamped to 5–150 g).
 
-- `bursts_planned = target_grams / 10` (integer division, minimum 1). `[design]`
+- Use the learned portion size and scheduled mass correction below.
 - Each burst is sized to deliver approximately 10 g. `[tune]`
 
 ### Portion targets (bench UART)
@@ -225,3 +225,21 @@ starting average: the estimate follows the kibble actually delivered.
 - Gram targets use the **nearest** whole number of portions (at least 1);
   compensated top-ups and open-loop estimates use the same value.
 - Result: retained `.../portion` (`status`: `default`, `ok` calibrated, `learned` refined from meals, `failed`, `running`), HA sensor *Portion size*, web page.
+
+### Scheduled mass correction
+
+In compensated mode only, add the latest signed correction for this local
+day to the next scheduled gram target. Use decigrams throughout. Clip the
+adjustment to half the planned meal and one estimated portion, and the target
+to 5–150 g. Round to the nearest whole portion. The daily gate still applies
+to the first burst and every top-up. Stop topping up within half a portion
+(at most 5 g). Keep the original schedule and event target unchanged.
+
+After a successful weighed scheduled job, the next correction is the adjusted
+target minus the measured change, bounded as above. Require a known, unchanged
+day, a trusted bowl reading and a plausible 2–30 g per portion. Failed or
+unmeasured jobs do not generate catch-up. Manual, button and calibration jobs
+still count toward the daily maximum without consuming or adding a correction.
+A skipped slot adds nothing. On a new day the correction is zero. Persist
+applied and resulting corrections in each history row, including a snapshot
+of the pending balance on unrelated rows. Legacy records start at zero.

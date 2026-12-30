@@ -1049,6 +1049,13 @@ MQTT_HA_GENERIC(mqtt_ha_format_wifi_rssi_config,
     "\"device_class\":\"signal_strength\",\"unit_of_measurement\":\"dBm\","
     "\"state_class\":\"measurement\",\"entity_category\":\"diagnostic\"")
 
+MQTT_HA_GENERIC(mqtt_ha_format_meal_config,
+    "Meal", "meal", "meal", NULL, "\"event_types\":[\"meal\"],\"icon\":\"mdi:food-drumstick\"")
+
+MQTT_HA_GENERIC(mqtt_ha_format_meals_today_config,
+    "Meals today", "meals_today", "meals_today", NULL,
+    "\"state_class\":\"total_increasing\",\"icon\":\"mdi:counter\"")
+
 MQTT_HA_GENERIC(mqtt_ha_format_eaten_today_config,
     "Eaten today", "eaten_today", "eaten_today", NULL,
     "\"device_class\":\"weight\",\"unit_of_measurement\":\"g\","
@@ -1082,7 +1089,7 @@ MQTT_HA_GENERIC(mqtt_ha_format_daily_limit_config,
     "Daily limit", "daily_limit", "feed/limit", "cmd/feed_limit",
     "\"value_template\":\"{{ value_json.daily_max_g }}\","
     "\"command_template\":\"{\\\"daily_max_g\\\": {{ value | int }}}\","
-    "\"min\":0,\"max\":2000,\"step\":10,\"unit_of_measurement\":\"g\","
+    "\"min\":0,\"max\":2000,\"step\":1,\"unit_of_measurement\":\"g\","
     "\"mode\":\"box\",\"optimistic\":false,\"icon\":\"mdi:food-off-outline\","
     "\"entity_category\":\"config\"")
 
@@ -1249,6 +1256,16 @@ static const mqtt_ha_entity_t s_ha_entities[] = {
         .component = "number",
         .object_id = "display_battery_off",
         .format_config = mqtt_ha_format_display_battery_off_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "meals_today",
+        .format_config = mqtt_ha_format_meals_today_config,
+    },
+    {
+        .component = "event",
+        .object_id = "meal",
+        .format_config = mqtt_ha_format_meal_config,
     },
     {
         .component = "sensor",

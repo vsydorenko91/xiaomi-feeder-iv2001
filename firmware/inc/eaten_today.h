@@ -22,6 +22,8 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
 #define EATEN_TODAY_SCHEMA_VERSION  2u
 /* Zero today's total now (HA button / web). */
 void eaten_today_reset(void);
+uint32_t eaten_today_meals(void);
+bool eaten_today_meal_tick(uint32_t now_ms, weight_dg_t *amount, uint32_t *duration_s);
 /* Dispense completed or bowl removed: next settled sample rebases. */
 void eaten_today_invalidate(void);
 weight_dg_t eaten_today_total_dg(void);

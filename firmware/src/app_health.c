@@ -11,6 +11,7 @@
 #include "display_glyph.h"
 #include "display_presentation.h"
 #include "eaten_today.h"
+#include "mqtt_eaten_today.h"
 #include "feed_history.h"
 #include "feed_limit.h"
 #include "feeder_runtime.h"
@@ -27,7 +28,6 @@ static bool s_mqtt_was_up;
 static bool s_down_tracking;
 static uint32_t s_down_since_ms;
 static bool s_e4_raised;
-static uint32_t s_day;
 static bool s_started;
 static uint32_t s_start_ms;   /* first tick after boot */
 
@@ -89,7 +89,6 @@ static void app_health_mqtt(uint32_t now_ms, const app_health_inputs_t *in)
 void app_health_tick(uint32_t now_ms, const app_health_inputs_t *in)
 {
     uint8_t segs[3];
-    uint32_t day;
 
     if (in == NULL) {
         return;
@@ -108,14 +107,7 @@ void app_health_tick(uint32_t now_ms, const app_health_inputs_t *in)
                                        !time_sync_is_valid());
     app_health_mqtt(now_ms, in);
 
-    day = eaten_today_day_key_now();
-    if (day != 0u && s_day != 0u && day != s_day) {
-        problem_clear(PROBLEM_DAILY_LIMIT);
-    }
-    if (day != 0u) {
-        s_day = day;
-    }
-
+    mqtt_meal_tick(now_ms);
     feed_not_eaten_poll(eaten_today_total_dg(), now_ms);
     mqtt_problem_sync();
     mqtt_feed_limit_sync();
@@ -133,7 +125,6 @@ void app_health_test_reset(void)
     s_down_tracking = false;
     s_down_since_ms = 0u;
     s_e4_raised = false;
-    s_day = 0u;
     s_started = false;
     s_start_ms = 0u;
 }

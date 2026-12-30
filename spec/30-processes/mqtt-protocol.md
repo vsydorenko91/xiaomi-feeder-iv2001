@@ -201,7 +201,7 @@ clear the config topic (empty retained payload) and republish, or use
 | binary_sensor | problem | `problem` | — | "Problem"; attributes from `.../problem` |
 | button | problem_clear | — | — | "Clear problem" → `cmd/problem_clear` |
 | button | feed_next | — | — | "Feed next meal" → `cmd/schedule/feed_next` |
-| number | daily_limit | — | `config` | "Daily limit", g, 0–2000 step 10 (0 = off) |
+| number | daily_limit | — | `config` | "Daily limit", g, 0–2000 step 1 (0 = off) |
 | number | not_eaten_h | — | `config` | "Not eaten alert", h, 0–24 (0 = off) |
 | sensor | ota_state | — | `diagnostic` | `value_json.state` of `.../ota/status` (idle, downloading, …, error) |
 | sensor | firmware_bank | — | `diagnostic` | `value_json.bank` of `.../ota/status` (`A` or `B`) |
@@ -1211,3 +1211,9 @@ not published directly from the OTA handler.
 |-------|----------|-------------|
 | `url` | yes | HTTP or HTTPS firmware URL (max 255 chars) |
 | `sha512` | no | Expected image SHA-512 as 128 lowercase/uppercase hex digits; when omitted, the bank hash is stored without comparison ([ota-flow.md](ota-flow.md) § Verification) |
+
+### Meal tracking
+
+The retained integer on `.../meals_today` counts meal starts. The non-retained
+`.../meal` event carries `{"event_type":"meal","grams":12,"duration_s":30}`.
+Both are discovered by Home Assistant. See [meal sessions](eaten-today.md#meal-sessions).

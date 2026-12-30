@@ -16,8 +16,12 @@
 #include "fake_display_port.h"
 #include "fake_motor_port.h"
 #include "fake_time.h"
+#include "fake_time_port.h"
+#include "time_sync.h"
+#include "tz_rule.h"
 #include "fake_weight_port.h"
 #include "feed_bowl.h"
+#include "feed_config.h"
 #include "feed_history.h"
 #include "feed_limit.h"
 #include "feeder_runtime.h"
@@ -160,12 +164,12 @@ void test_dispense_daily_limit_shortens_then_refuses(void)
     TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(30u, DISPENSE_SOURCE_SCHEDULE));
     TEST_ASSERT_TRUE(app_step());
     finish_job(EVT_BURST_DONE, 30);
-    TEST_ASSERT_FALSE(problem_is_set(PROBLEM_DAILY_LIMIT));
+    TEST_ASSERT_FALSE(problem_active());
 
     TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(30u, DISPENSE_SOURCE_MQTT));
     TEST_ASSERT_TRUE(app_step());
     TEST_ASSERT_EQUAL(1u, fake_motor_port_last_pulse_target());   /* 10 g left */
-    TEST_ASSERT_TRUE(problem_is_set(PROBLEM_DAILY_LIMIT));
+    TEST_ASSERT_FALSE(problem_active());
     finish_job(EVT_BURST_DONE, 40);
 
     TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(30u, DISPENSE_SOURCE_MQTT));
@@ -174,6 +178,8 @@ void test_dispense_daily_limit_shortens_then_refuses(void)
     TEST_ASSERT_FALSE(dispense_is_active());
     TEST_ASSERT_TRUE(feed_history_get(0u, &r));
     TEST_ASSERT_EQUAL_STRING("limit", r.res);
+    TEST_ASSERT_FALSE(problem_active());
+    TEST_ASSERT_EQUAL_UINT32(0, feed_counter_get(FEED_COUNTER_FAILED));
 }
 
 void test_schedule_fire_skips_when_daily_limit_reached(void)
@@ -190,8 +196,12 @@ void test_schedule_fire_skips_when_daily_limit_reached(void)
     TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_LIMIT, feed_schedule_fire(30u, 5000u));
     TEST_ASSERT_TRUE(feed_history_get(0u, &r));
     TEST_ASSERT_EQUAL_STRING("limit", r.res);
+    TEST_ASSERT_FALSE(problem_active());
+    TEST_ASSERT_EQUAL_UINT32(0, feed_counter_get(FEED_COUNTER_FAILED));
     TEST_ASSERT_EQUAL_CHAR('s', r.src);
-    TEST_ASSERT_TRUE(problem_is_set(PROBLEM_DAILY_LIMIT));
+    problem_raise(PROBLEM_FEED_FAILED, "stuck");
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_LIMIT, feed_schedule_fire(30u, 6000u));
+    TEST_ASSERT_EQUAL(PROBLEM_FEED_FAILED, problem_top());
 }
 
 void test_dispense_weighed_feed_refines_portion(void)
@@ -203,4 +213,198 @@ void test_dispense_weighed_feed_refines_portion(void)
     finish_job(EVT_BURST_DONE, 36);                   /* 12 g per hole */
     TEST_ASSERT_TRUE(portion_estimate_dg() > 100);
     TEST_ASSERT_EQUAL(PORTION_CAL_LEARNED, portion_estimate_status());
+}
+
+void test_feed_limit_no_fractional_portion(void)
+{
+    setup();
+    seed_bowl(0);
+    TEST_ASSERT_TRUE(feed_limit_set_daily_max_g(32u));
+    TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(30u, DISPENSE_SOURCE_MQTT));
+    TEST_ASSERT_TRUE(app_step());
+    finish_job(EVT_BURST_DONE, 30);
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_LIMIT, feed_schedule_precheck(5000u));
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_LIMIT, feed_schedule_fire(20u, 5000u));
+    TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(20u, DISPENSE_SOURCE_MQTT));
+    TEST_ASSERT_TRUE(app_step());
+    TEST_ASSERT_EQUAL_UINT(1u, fake_motor_port_burst_calls());
+    TEST_ASSERT_FALSE(dispense_is_active());
+}
+
+void test_feed_limit_compensation_cannot_bypass_cap(void)
+{
+    setup();
+    seed_bowl(0);
+    TEST_ASSERT_TRUE(feed_config_mode_set(DISPENSE_MODE_COMPENSATED));
+    TEST_ASSERT_TRUE(feed_limit_set_daily_max_g(20u));
+    TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(50u, DISPENSE_SOURCE_MQTT));
+    TEST_ASSERT_TRUE(app_step());
+    TEST_ASSERT_EQUAL_UINT(2u, fake_motor_port_last_pulse_target());
+    finish_job(EVT_BURST_DONE, 19);
+    TEST_ASSERT_EQUAL_UINT(1u, fake_motor_port_burst_calls());
+}
+
+/* dispense-cycle.md: scheduled mass correction. */
+static void setup_balanced_schedule(void)
+{
+    setup();
+    fake_time_port_reset();
+    time_sync_test_reset();
+    tz_rule_test_reset();
+    TEST_ASSERT_EQUAL(PORT_OK, tz_rule_save_posix(fake_config_port_get(), "UTC0"));
+    tz_rule_init();
+    fake_time_port_set_epoch(1718841600LL);
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    fake_time_port_queue_sync_result(true, 1718841600LL);
+    time_sync_poll(1000u);
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+    TEST_ASSERT_TRUE(feed_config_mode_set(DISPENSE_MODE_COMPENSATED));
+    TEST_ASSERT_TRUE(portion_estimate_calibrate(191, 3u));
+}
+
+static void start_eight_grams(dispense_source_t src, unsigned pulses)
+{
+    seed_bowl(0);
+    TEST_ASSERT_EQUAL(DISPENSE_SUBMIT_OK, dispense_submit_grams(8u, src));
+    TEST_ASSERT_TRUE(app_step());
+    TEST_ASSERT_EQUAL_UINT(pulses, fake_motor_port_last_pulse_target());
+}
+
+void test_schedule_correction_tracks_under_and_over_across_reboot(void)
+{
+    feed_record_t r;
+    char buf[384];
+    setup_balanced_schedule();
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 6);
+    feed_history_test_reset();
+    start_eight_grams(DISPENSE_SOURCE_MQTT, 1);
+    finish_job(EVT_BURST_DONE, 6);
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 2);
+    finish_job(EVT_BURST_DONE, 12);
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_EQUAL_UINT(8, r.want);
+    TEST_ASSERT_GREATER_THAN(0, feed_history_format_record(&r, buf, sizeof(buf)));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"adjust_dg\":20,\"carry_dg\":-20"));
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 9);
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_GREATER_THAN(0, feed_history_format_record(&r, buf, sizeof(buf)));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"adjust_dg\":-20,\"carry_dg\":-30"));
+}
+
+void test_schedule_correction_respects_daily_limit(void)
+{
+    setup_balanced_schedule();
+    TEST_ASSERT_TRUE(feed_limit_set_daily_max_g(15));
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 6);
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    TEST_ASSERT_FALSE(problem_active());
+    finish_job(EVT_BURST_DONE, 6);
+    TEST_ASSERT_FALSE(problem_active());
+    TEST_ASSERT_EQUAL_UINT(2, fake_motor_port_burst_calls());
+}
+
+void test_schedule_correction_resets_next_day(void)
+{
+    setup_balanced_schedule();
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 6);
+    fake_time_port_set_epoch(1718841600LL + 86400LL);
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 8);
+}
+
+void test_schedule_correction_ignores_failed_and_open_loop(void)
+{
+    setup_balanced_schedule();
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_MOTOR_FAULT, 4);
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 6);
+    TEST_ASSERT_TRUE(feed_config_mode_set(DISPENSE_MODE_OPEN_LOOP));
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 6);
+}
+
+void test_schedule_correction_clamps_and_requires_trusted_scale(void)
+{
+    feed_record_t r;
+    setup_balanced_schedule();
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 15);
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_EQUAL_INT(-40, r.carry_dg);
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 6);
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_EQUAL_INT(-30, r.adjust_dg); /* 5 g minimum */
+    TEST_ASSERT_EQUAL_INT(-10, r.carry_dg);
+    fake_weight_port_set_cal_status(WEIGHT_CAL_UNCALIBRATED);
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 9);
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_FALSE(r.meas);
+    TEST_ASSERT_EQUAL_INT(0, r.adjust_dg);
+    TEST_ASSERT_EQUAL_INT(-10, r.carry_dg);
+}
+
+void test_schedule_correction_uses_half_portion_for_top_up(void)
+{
+    app_event_t ev = { .type = EVT_BURST_DONE };
+    setup_balanced_schedule();
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    TEST_ASSERT_TRUE(app_event_post(&ev));
+    TEST_ASSERT_TRUE(app_step());
+    fake_weight_port_set_read_dg(40);
+    dispense_poll(1000u);
+    dispense_poll(1000u + DISPENSE_SETTLE_MS);
+    TEST_ASSERT_TRUE(dispense_is_active());
+    TEST_ASSERT_EQUAL_UINT(2, fake_motor_port_burst_calls());
+    TEST_ASSERT_EQUAL_UINT(1, fake_motor_port_last_pulse_target());
+    finish_job(EVT_BURST_DONE, 10);
+}
+
+/* Replay two real morning weights on a fresh day, then exercise the gate. */
+void test_schedule_correction_six_slot_day(void)
+{
+    static const unsigned pulses[] = {1, 1, 2, 1, 1, 1};
+    static const int weights[] = {7, 6, 12, 7, 6, 7};
+    feed_record_t r;
+    uint32_t remaining;
+    setup_balanced_schedule();
+    TEST_ASSERT_TRUE(feed_limit_set_daily_max_g(48));
+    for (unsigned i = 0; i < 6; i++) {
+        start_eight_grams(DISPENSE_SOURCE_SCHEDULE, pulses[i]);
+        finish_job(EVT_BURST_DONE, weights[i]);
+        TEST_ASSERT_TRUE(feed_history_get(0, &r));
+        if (i == 2) {
+            TEST_ASSERT_EQUAL_INT(30, r.adjust_dg);
+            TEST_ASSERT_EQUAL_INT(-10, r.carry_dg);
+        }
+    }
+    TEST_ASSERT_TRUE(feed_limit_remaining_g(&remaining));
+    TEST_ASSERT_EQUAL_UINT32(3, remaining);
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_LIMIT, feed_schedule_precheck(9000u));
+}
+
+void test_schedule_correction_does_not_accumulate_skips(void)
+{
+    setup_balanced_schedule();
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 7);
+    TEST_ASSERT_TRUE(feed_config_overfill_threshold_g_set(30));
+    TEST_ASSERT_TRUE(feed_config_overfill_enabled_set(true));
+    app_test_finish_weight_boot();
+    seed_bowl(31);
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_FULL, feed_schedule_fire(8, 0));
+    TEST_ASSERT_EQUAL_UINT(1, feed_history_count());
+    start_eight_grams(DISPENSE_SOURCE_SCHEDULE, 1);
+    finish_job(EVT_BURST_DONE, 9);
+    feed_record_t r;
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_EQUAL_INT(10, r.adjust_dg);
+    TEST_ASSERT_EQUAL_INT(0, r.carry_dg);
 }

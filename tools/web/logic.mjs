@@ -95,6 +95,10 @@ export function sortSlotsByTime(slots) {
 export function formatStatusAlerts(st) {
     const out = [];
     if (!st.time_synced) out.push({ text: 'Time not synced', tone: 'warn' });
+    if (st.limit?.daily_max_g > 0 && Number(st.portion?.g) > 0 &&
+        st.limit.daily_max_g - st.limit.today_g < Number(st.portion.g)) {
+        out.push({ text: "Daily allowance below one portion. Feeding resumes after midnight.", tone: 'muted' });
+    }
     if (st.bowl_error) out.push({ text: 'Bowl problem', tone: 'bad' });
     return out;
 }
@@ -337,6 +341,11 @@ export function formatHistoryRow(r) {
     const when = r.t ? new Date(r.t * 1000).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
     const tone = r.res === 'ok' ? 'ok' : r.res === 'underfill' || r.res === 'limit' ? 'warn' : 'bad';
     const notes = [];
+    const signed = dg => (dg > 0 ? '+' : '') + String(dg / 10) + ' g';
+    if (r.src === 's' && (r.adjust_dg || r.carry_dg)) {
+        notes.push('adjustment ' + signed(r.adjust_dg || 0));
+        notes.push('balance ' + signed(r.carry_dg || 0));
+    }
     if (r.why && r.why !== '-') notes.push(HIST_WHY[r.why] || r.why);
     if (r.jam && r.jam !== '-') notes.push(`last jam: ${r.jam}`);
     if (r.aj) notes.push(`${r.aj} anti-jam`);
@@ -368,13 +377,15 @@ export function buildFeedLimitBody({ daily_max_g, not_eaten_h }) {
 }
 
 /* Page language (web-ui-client.md § Language). English is the source text;
- * French comes from this table, then from the patterns for built strings. */
+ * Each translation comes from this table, then from the patterns for built strings. */
 export function pickLang(statusLang, browserLang) {
-    if (statusLang === 'fr' || statusLang === 'en') return statusLang;
+    if (statusLang === 'ru' || statusLang === 'fr' || statusLang === 'en') return statusLang;
+    if (/^ru/i.test(browserLang || '')) return 'ru';
     return /^fr/i.test(browserLang || '') ? 'fr' : 'en';
 }
 
 export const FR = {
+    'Daily allowance below one portion. Feeding resumes after midnight.': 'Il reste moins d’une portion avant le plafond. Reprise après minuit.',
     'Pet Feeder': 'Distributeur', Home: 'Accueil', Schedule: 'Planning', Settings: 'Réglages', System: 'Système', Help: 'Aide',
     'Feeder time': 'Heure du distributeur', Refresh: 'Actualiser', Locked: 'Verrouillé',
     'This feeder has a web password.': 'Ce distributeur est protégé par un mot de passe.',
@@ -460,6 +471,8 @@ export const FR = {
 };
 
 const FR_PATTERNS = [
+    [/^adjustment ([-+0-9.]+) g$/, 'ajustement $1 g'],
+    [/^balance ([-+0-9.]+) g$/, 'solde $1 g'],
     [/^Next feed · in (\d+) min$/, 'Prochain repas · dans $1 min'],
     [/^Dispensing (\d+)\/(\d+) · (.+) g$/, 'Distribution $1/$2 · $3 g'],
     [/^Dispensed today: (\d+) g$/, 'Distribué aujourd’hui : $1 g'],
@@ -479,11 +492,288 @@ const FR_PATTERNS = [
     [/^(\d+) h (\d+) min$/, '$1 h $2 min'],
 ];
 
+export const RU = {
+    'Daily allowance below one portion. Feeding resumes after midnight.': 'До лимита меньше одной порции. Выдача возобновится после полуночи.',
+    "Pet Feeder": "Кормушка",
+    "Home": "Главная",
+    "Schedule": "Расписание",
+    "Settings": "Настройки",
+    "System": "Система",
+    "Help": "Справка",
+    "Feeder time": "Время кормушки",
+    "Refresh": "Обновить",
+    "Locked": "Доступ закрыт",
+    "This feeder has a web password.": "Для входа в панель нужен пароль.",
+    "Web password": "Пароль веб-интерфейса",
+    "Unlock": "Войти",
+    "Status": "Состояние",
+    "Eaten today": "Съедено сегодня",
+    "Reset": "Сбросить",
+    "Feed now": "Покормить сейчас",
+    "Dispense": "Выдать корм",
+    "Grams": "Граммы",
+    "Today": "Сегодня",
+    "+ Add feed": "+ Добавить кормление",
+    "Feed next meal": "Выдать следующую порцию сейчас",
+    "No feeding times yet.": "Расписание пока пусто.",
+    "Feeding": "Кормление",
+    "Feed mode": "Режим выдачи",
+    "Open loop": "Без досыпки",
+    "Compensated": "С досыпкой по весу",
+    "Dispense button amount (HA)": "Порция по кнопке в Home Assistant (г)",
+    "Amount given by the Dispense button in Home Assistant. Empty = one portion.": "Сколько корма выдаёт кнопка в Home Assistant. Оставьте поле пустым для одной порции.",
+    "Daily limit (g, 0 = off)": "Суточный лимит (г, 0 — выкл.)",
+    "Not-eaten alert (h, 0 = off)": "Оповещение, если кот не ест (ч, 0 — выкл.)",
+    "Child lock": "Блокировка кнопок",
+    "Save": "Сохранить",
+    "Overfill protection": "Защита от переполнения",
+    "Skips scheduled feeds while the bowl already holds this much.": "Кормушка пропустит кормление по расписанию, если в миске уже есть указанное количество корма или больше.",
+    "Enabled": "Включено",
+    "Full bowl (g)": "Порог наполнения миски (г)",
+    "Portion": "Порция",
+    "Portion size": "Вес порции",
+    "Calibrate turns 3 portions (~25 g) into the bowl and weighs them. An empty bowl is not required.": "Кормушка выдаст три порции (около 25 г) и взвесит их. Опустошать миску не нужно.",
+    "Reset to 10 g": "Вернуть 10 г",
+    "Calibrate": "Калибровать",
+    "Screen": "Экран",
+    "Shows": "Что показывать",
+    "Bowl weight": "Вес корма в миске",
+    "Brightness": "Яркость",
+    "Off": "Выкл.",
+    "Off after, on battery (s)": "Гасить при работе от батареек через (с)",
+    "Off after, on mains (s)": "Гасить при работе от сети через (с)",
+    "0 = always on. Any button press wakes the screen.": "При значении 0 экран светится постоянно. Любая кнопка включает экран.",
+    "Scale": "Весы",
+    "Calibration": "Калибровка",
+    "Remove the bowl and press Zero; put the empty 350 g bowl back and press Span.": "Снимите миску и нажмите «Обнулить». Верните пустую миску весом 350 г и нажмите «Задать эталон».",
+    "Zero (no bowl)": "Обнулить без миски",
+    "Span (empty bowl)": "Задать эталон с пустой миской",
+    "Battery": "Батарейки",
+    "Wi-Fi on battery": "Wi-Fi при работе от батареек",
+    "Always on": "Всегда включён",
+    "Only around feeds": "Только во время кормлений",
+    "Time": "Время",
+    "Timezone": "Часовой пояс",
+    "POSIX rule": "Правило POSIX",
+    "NTP server": "Сервер NTP",
+    "Network": "Сеть",
+    "Wi-Fi signal": "Сигнал Wi-Fi",
+    "Wi-Fi name (SSID)": "Название сети Wi-Fi (SSID)",
+    "Wi-Fi password": "Пароль Wi-Fi",
+    "MQTT broker": "Брокер MQTT",
+    "MQTT port": "Порт MQTT",
+    "MQTT user": "Пользователь MQTT",
+    "MQTT password": "Пароль MQTT",
+    "unchanged": "без изменений",
+    "Saving reboots the feeder. If the new Wi-Fi does not connect, it goes back to the previous one.": "После сохранения кормушка перезагрузится. Если подключиться к новой сети не удастся, она вернётся в прежнюю.",
+    "Save & reboot": "Сохранить и перезагрузить",
+    "Security": "Безопасность",
+    "New password (4–32 characters, empty = none)": "Новый пароль (4–32 символа, пустое поле удаляет пароль)",
+    "Backup": "Резервная копия",
+    "Settings and schedule. Passwords are never included.": "В копию входят настройки и расписание. Пароли не сохраняются.",
+    "Restore…": "Восстановить…",
+    "Download": "Скачать",
+    "Firmware": "Прошивка",
+    "Version": "Версия",
+    "Active bank": "Активный банк",
+    "Update": "Обновление",
+    "Firmware folder URL": "Адрес папки с прошивкой",
+    "Install firmware update": "Установить обновление",
+    "Device": "Устройство",
+    "Reboot": "Перезагрузить",
+    "Wi-Fi setup again": "Заново настроить Wi-Fi",
+    "Factory reset erases Wi-Fi, MQTT, schedule and calibration. Type RESET to confirm.": "Сброс удалит настройки Wi-Fi и MQTT, расписание и калибровку. Для подтверждения введите RESET.",
+    "Factory reset": "Сбросить до заводских настроек",
+    "Feed history": "История выдач",
+    "Diagnostics": "Диагностика",
+    "Show recent log": "Показать журнал",
+    "Language": "Язык",
+    "Days": "Дни",
+    "Amount": "Количество",
+    "Cancel": "Отмена",
+    "Feeding time": "Время кормления",
+    "Clear": "Снять предупреждение",
+    "Food in bowl": "Корм в миске",
+    "Hopper": "Бункер",
+    "Activity": "Режим работы",
+    "Bowl": "Миска",
+    "Power": "Питание",
+    "Normal": "В норме",
+    "Low": "Мало корма",
+    "Empty": "Пусто",
+    "Idle": "Ожидание",
+    "Dispensing": "Выдача корма",
+    "OK": "В норме",
+    "Mains": "От сети",
+    "Unknown": "Нет данных",
+    "Problem": "Проблема",
+    "Time not synced": "Время не синхронизировано",
+    "Bowl problem": "Проверьте миску",
+    "Next feed · nothing scheduled": "Кормлений не запланировано",
+    "Next feed · now": "Время кормления",
+    "Skip today": "Пропустить сегодня",
+    "Unskip today": "Вернуть на сегодня",
+    "Weighing…": "Взвешивание…",
+    "Mon": "Пн",
+    "Tue": "Вт",
+    "Wed": "Ср",
+    "Thu": "Чт",
+    "Fri": "Пт",
+    "Sat": "Сб",
+    "Sun": "Вс",
+    "pending": "ожидается",
+    "to be skipped": "будет пропущено",
+    "skipped": "пропущено",
+    "skipped full": "миска полна",
+    "skipped limit": "достигнут лимит",
+    "dispensing": "идёт выдача",
+    "dispensed": "выдано",
+    "failed": "ошибка",
+    "ok": "успешно",
+    "underfill": "выдано меньше",
+    "stuck": "заклинивание",
+    "empty hopper": "бункер пуст",
+    "aborted": "прервано",
+    "limit": "лимит",
+    "App": "Приложение",
+    "Button": "Кнопка",
+    "offline": "нет связи",
+    "bowl missing": "нет миски",
+    "jam not cleared after 3 tries": "механизм заклинило после трёх попыток",
+    "took too long": "превышено время ожидания",
+    "rotation sensor unreadable": "нет данных датчика вращения",
+    "motor did not start/stop": "двигатель не запустился или не остановился",
+    "rotation sensor LED": "светодиод датчика вращения",
+    "No meal yet.": "Выдач пока нет.",
+    "Meals ok / failed": "Успешные выдачи / ошибки",
+    "Jams": "Заклинивания",
+    "MQTT drops": "Разрывы связи MQTT",
+    "Boots": "Запуски",
+    "Stalled tasks": "Зависания",
+    "Up for": "Время работы",
+    "Last reset": "Последний перезапуск",
+    "Battery voltage": "Напряжение батареек",
+    "Hopper IR beam": "ИК-луч в бункере",
+    "blocked": "перекрыт",
+    "clear": "свободен",
+    "power": "включение питания",
+    "watchdog": "сторожевой таймер",
+    "software": "программный перезапуск",
+    "Saved": "Сохранено",
+    "Not saved": "Не удалось сохранить",
+    "Dispense started": "Выдача началась",
+    "Dispense failed": "Не удалось выдать корм",
+    "Feeding time saved": "Время кормления сохранено",
+    "Feeding settings saved": "Настройки кормления сохранены",
+    "Limit not saved": "Не удалось сохранить лимит",
+    "Child lock saved": "Настройки блокировки сохранены",
+    "Overfill protection saved": "Защита от переполнения настроена",
+    "Calibrating… (~25 s)": "Калибровка… (около 25 с)",
+    "Portion size reset": "Вес порции сброшен до 10 г",
+    "Screen saved": "Настройки экрана сохранены",
+    "Zero captured": "Весы обнулены",
+    "Span captured": "Эталонный вес сохранён",
+    "Time settings saved": "Настройки времени сохранены",
+    "Saved — rebooting…": "Сохранено. Перезагрузка…",
+    "Password needs at least 4 characters": "Пароль должен содержать минимум 4 символа",
+    "Password set": "Пароль установлен",
+    "Password removed": "Пароль удалён",
+    "Settings restored": "Настройки восстановлены",
+    "Firmware URL saved": "Адрес прошивки сохранён",
+    "Rebooting…": "Перезагрузка…",
+    "Restarting in setup mode…": "Запуск режима настройки…",
+    "Type RESET to confirm": "Введите RESET для подтверждения",
+    "Factory reset — restarting in setup mode…": "Настройки сброшены. Запуск режима настройки…",
+    "Problem cleared": "Предупреждение снято",
+    "Eaten today reset": "Счётчик съеденного сброшен",
+    "Wrong password": "Неверный пароль",
+    "Next meal served now": "Следующая порция выдана досрочно",
+    "Update started": "Обновление началось",
+    "Language saved": "Язык сохранён",
+    "Bowl removed from the scale?": "Миска снята с весов?",
+    "Empty 350 g bowl installed?": "Установлена пустая миска весом 350 г?",
+    "Reboot the feeder?": "Перезагрузить кормушку?",
+    "Reset eaten today to 0?": "Обнулить счётчик съеденного за сегодня?",
+    "Reset portion size to 10 g?": "Вернуть вес порции 10 г?",
+    "Restore these settings on the feeder?": "Восстановить эти настройки на кормушке?",
+    "Save the network settings and reboot the feeder?": "Сохранить настройки сети и перезагрузить кормушку?",
+    "Dispense 3 portions (~25 g) into the bowl to measure them?": "Выдать три порции (около 25 г) для измерения?",
+    "Erase the Wi-Fi settings and restart in setup mode (access point)?": "Стереть настройки Wi-Fi и перезапустить кормушку в режиме точки доступа?",
+    "Serve the next scheduled meal now? It will not be served again at its time.": "Выдать следующее кормление сейчас? В назначенное время повторной выдачи не будет.",
+    "Install the firmware from the firmware folder? The feeder reboots when done.": "Установить прошивку из указанной папки? Затем кормушка перезагрузится.",
+    "no meal left today": "сегодня кормлений больше нет",
+    "daily limit reached": "достигнут суточный лимит",
+    "bowl already full": "миска уже полна",
+    "feeder busy": "кормушка занята",
+    "not accepted": "команда отклонена",
+    "Feed failed": "Ошибка выдачи",
+    "Hopper empty": "Бункер пуст",
+    "Bowl missing at feed": "При выдаче не было миски",
+    "Connection lost": "Связь потеряна",
+    "Daily limit reached": "Достигнут суточный лимит",
+    "Not eaten": "Кот не ел",
+    "Task stalled": "Задача зависла",
+    "nothing fell": "корм не поступил",
+    "meal shortened": "порция уменьшена",
+    "limit reached": "достигнут лимит",
+    "Not served": "Корм не выдан",
+    "Dispense button": "Кнопка выдачи",
+    "idle": "ожидание",
+    "downloading": "загрузка",
+    "verifying": "проверка",
+    "error": "ошибка",
+    "done": "завершено",
+    "g": "г",
+    "Edit": "Изменить",
+    "Delete": "Удалить",
+    "Custom…": "Другой…",
+    "compensation limited": "досыпка ограничена",
+    "calibrated": "откалибровано",
+    "default": "по умолчанию",
+    "learned from meals": "по результатам выдач",
+    "last calibration failed": "ошибка калибровки",
+    "calibrating…": "идёт калибровка…",
+    "zero done, span missing": "ноль установлен, нужен эталон",
+    "not calibrated": "не откалиброваны",
+    "set": "установлен",
+    "none": "нет"
+};
+
+const RU_PATTERNS = [
+    [/^adjustment ([-+0-9.]+) g$/, 'поправка $1 г'],
+    [/^balance ([-+0-9.]+) g$/, 'остаток поправки $1 г'],
+    [/^Next feed · in (\d+) min$/, 'Следующее кормление через $1 мин'],
+    [/^Dispensing (\d+)\/(\d+) · (.+) g$/, 'Выдача $1 из $2 · $3 г'],
+    [/^Dispensed today: (\d+) g$/, 'Сегодня выдано $1 г'],
+    [/^Delete the (.+) feed\?$/, 'Удалить кормление в $1?'],
+    [/^(\d+) portion\(s\)$/, (_, n) => {
+        const last = n % 10, teen = n % 100 >= 11 && n % 100 <= 14;
+        return n + ' ' + (teen ? 'порций' : last === 1 ? 'порция' : last >= 2 && last <= 4 ? 'порции' : 'порций');
+    }],
+    [/^(\d+)\/(\d+) holes$/, 'порций $1 из $2'],
+    [/^last jam: (.+)$/, 'последнее заклинивание — $1'],
+    [/^(\d+) anti-jam$/, 'попыток разблокировки — $1'],
+    [/^(\d+) sensor reads refused$/, 'пропусков опроса датчика — $1'],
+    [/^(\d+) sensor errors$/, 'ошибок датчика — $1'],
+    [/^(.+) g \(est\.\)$/, '$1 г (оценка)'],
+    [/^(\d+) d (\d+) h$/, '$1 д $2 ч'],
+    [/^(-?\d+) dBm · good$/, '$1 дБм · хороший'],
+    [/^(-?\d+) dBm · fair$/, '$1 дБм · средний'],
+    [/^(-?\d+) dBm · weak$/, '$1 дБм · слабый'],
+    [/^(\d+) min$/, '$1 мин'],
+    [/^(\d+) h (\d+) min$/, '$1 ч $2 мин'],
+    [/^(\d+) h$/, '$1 ч'],
+    [/^(\d+) s$/, '$1 с'],
+    [/^(\d+) mA max$/, 'до $1 мА'],
+    [/^((?:\d{1,2}:\d{2} · )?-?\d+(?:\.\d+)?) ?g$/, '$1 г'],
+];
+
 export function tr(s, lang) {
-    if (lang !== 'fr' || s === undefined || s === null) return s;
+    if ((lang !== 'fr' && lang !== 'ru') || s === undefined || s === null) return s;
     const k = String(s);
-    if (Object.prototype.hasOwnProperty.call(FR, k)) return FR[k];
-    for (const [re, rep] of FR_PATTERNS) {
+    const labels = lang === 'ru' ? RU : FR;
+    if (Object.prototype.hasOwnProperty.call(labels, k)) return labels[k];
+    for (const [re, rep] of (lang === 'ru' ? RU_PATTERNS : FR_PATTERNS)) {
         if (re.test(k)) return k.replace(re, rep);
     }
     /* Firmware problem text: "Name (detail); Name" */
@@ -491,7 +781,7 @@ export function tr(s, lang) {
         return k.split('; ').map((part) => {
             const m = part.match(/^(.+?) \((.+)\)$/);
             return m ? `${tr(m[1], lang)} (${tr(m[2], lang)})` : tr(part, lang);
-        }).join(' ; ');
+        }).join(lang === 'ru' ? '. ' : ' ; ');
     }
     return k;
 }

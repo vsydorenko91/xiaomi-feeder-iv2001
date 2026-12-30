@@ -16,9 +16,10 @@
 #define HIST_GROUP     "hist"
 #define HIST_NEXT_KEY  "next"
 #define HIST_CNT_KEY   "counters"
-#define HIST_LINE_MAX  128u
+#define HIST_LINE_MAX  148u
 
 static feed_record_t s_recs[FEED_HISTORY_DEPTH]; /* by slot */
+static uint32_t s_day_total[FEED_HISTORY_DEPTH];
 static bool s_valid[FEED_HISTORY_DEPTH];
 static unsigned s_next;
 static uint32_t s_counters[FEED_COUNTER_COUNT];
@@ -29,33 +30,38 @@ static void hist_key(char *key, size_t len, unsigned slot)
     (void)snprintf(key, len, "f%u", slot);
 }
 
-static void hist_format_line(const feed_record_t *r, char *buf, size_t len)
+static void hist_format_line(const feed_record_t *r, uint32_t total, char *buf, size_t len)
 {
-    (void)snprintf(buf, len, "%lu,%lu,%c,%u,%d,%d,%s,%u,%u,%u,%s,%s,%u,%u,%u,%u,%u,%d,%d",
+    (void)snprintf(buf, len, "%lu,%lu,%c,%u,%d,%d,%s,%u,%u,%u,%s,%s,%u,%u,%u,%u,%u,%d,%d,%lu,%d,%d",
                    (unsigned long)r->t, (unsigned long)r->day, r->src,
                    (unsigned)r->want, (int)r->got, r->meas ? 1 : 0, r->res,
                    (unsigned)r->por, (unsigned)r->pul, (unsigned)r->aj,
                    r->why, r->jam,
                    (unsigned)r->ok, (unsigned)r->busy, (unsigned)r->err,
                    (unsigned)r->ma, (unsigned)r->dur,
-                   r->mqtt ? 1 : 0, r->bowl ? 1 : 0);
+                   r->mqtt ? 1 : 0, r->bowl ? 1 : 0, (unsigned long)total,
+                   (int)r->adjust_dg, (int)r->carry_dg);
 }
 
-static bool hist_parse_line(const char *line, feed_record_t *r)
+static bool hist_parse_line(const char *line, feed_record_t *r, uint32_t *total)
 {
-    unsigned long t, day;
+    unsigned long t, day, running = 0;
     unsigned want, por, pul, aj, ok, busy, err, ma, dur;
-    int got, meas, mqtt, bowl;
+    int got, meas, mqtt, bowl, adjust = 0, carry = 0;
     char src;
     int n;
 
     memset(r, 0, sizeof(*r));
-    n = sscanf(line, "%lu,%lu,%c,%u,%d,%d,%12[^,],%u,%u,%u,%7[^,],%7[^,],%u,%u,%u,%u,%u,%d,%d",
+    n = sscanf(line, "%lu,%lu,%c,%u,%d,%d,%12[^,],%u,%u,%u,%7[^,],%7[^,],%u,%u,%u,%u,%u,%d,%d,%lu,%d,%d",
                &t, &day, &src, &want, &got, &meas, r->res, &por, &pul, &aj,
-               r->why, r->jam, &ok, &busy, &err, &ma, &dur, &mqtt, &bowl);
-    if (n != 19) {
+               r->why, r->jam, &ok, &busy, &err, &ma, &dur, &mqtt, &bowl, &running,
+               &adjust, &carry);
+    if (n != 19 && n != 20 && n != 22) {
         return false;
     }
+    *total = (uint32_t)running;
+    r->adjust_dg = (int16_t)adjust;
+    r->carry_dg = (int16_t)carry;
     r->t = (uint32_t)t;
     r->day = (uint32_t)day;
     r->src = src;
@@ -98,7 +104,7 @@ static void hist_load(void)
     for (i = 0u; i < FEED_HISTORY_DEPTH; i++) {
         hist_key(key, sizeof(key), i);
         if (cfg->read(HIST_GROUP, key, line, sizeof(line)) == PORT_OK) {
-            s_valid[i] = hist_parse_line(line, &s_recs[i]);
+            s_valid[i] = hist_parse_line(line, &s_recs[i], &s_day_total[i]);
         }
     }
     if (cfg->read(HIST_GROUP, HIST_CNT_KEY, line, sizeof(line)) == PORT_OK) {
@@ -123,10 +129,13 @@ void feed_history_add(const feed_record_t *rec)
         return;
     }
     hist_load();
+    /* Snapshot the day before replacing a slot, even on a refusal. */
+    s_day_total[s_next] = feed_history_grams_on_day(rec->day) +
+                          (rec->got > 0 ? (uint32_t)rec->got : 0u);
     s_recs[s_next] = *rec;
     s_valid[s_next] = true;
     if (cfg != NULL) {
-        hist_format_line(rec, line, sizeof(line));
+        hist_format_line(rec, s_day_total[s_next], line, sizeof(line));
         hist_key(key, sizeof(key), s_next);
         (void)cfg->write(HIST_GROUP, key, line);
     }
@@ -184,12 +193,13 @@ int feed_history_format_record(const feed_record_t *r, char *buf, size_t len)
     n = snprintf(buf, len,
                  "{\"t\":%lu,\"day\":%lu,\"src\":\"%c\",\"want\":%u,\"got\":%d,\"meas\":%d,"
                  "\"res\":\"%s\",\"por\":%u,\"pul\":%u,\"aj\":%u,\"why\":\"%s\",\"jam\":\"%s\","
-                 "\"ok\":%u,\"busy\":%u,\"err\":%u,\"ma\":%u,\"dur\":%u,\"mqtt\":%d,\"bowl\":%d}",
+                 "\"ok\":%u,\"busy\":%u,\"err\":%u,\"ma\":%u,\"dur\":%u,\"mqtt\":%d,\"bowl\":%d,"
+                 "\"adjust_dg\":%d,\"carry_dg\":%d}",
                  (unsigned long)r->t, (unsigned long)r->day, r->src, (unsigned)r->want,
                  (int)r->got, r->meas ? 1 : 0, r->res, (unsigned)r->por, (unsigned)r->pul,
                  (unsigned)r->aj, r->why, r->jam, (unsigned)r->ok, (unsigned)r->busy,
                  (unsigned)r->err, (unsigned)r->ma, (unsigned)r->dur,
-                 r->mqtt ? 1 : 0, r->bowl ? 1 : 0);
+                 r->mqtt ? 1 : 0, r->bowl ? 1 : 0, (int)r->adjust_dg, (int)r->carry_dg);
     if (n < 0 || (size_t)n >= len) {
         return -1;
     }
@@ -231,16 +241,20 @@ int feed_history_format_json(char *buf, size_t len)
 
 uint32_t feed_history_grams_on_day(uint32_t day)
 {
-    uint32_t sum = 0u;
+    uint32_t sum = 0u, running = 0u;
     unsigned i;
 
     hist_load();
     for (i = 0u; i < FEED_HISTORY_DEPTH; i++) {
+        if (s_valid[i] && s_recs[i].day == day && s_day_total[i] > running) {
+            running = s_day_total[i];
+        }
         if (s_valid[i] && s_recs[i].day == day && s_recs[i].got > 0) {
             sum += (uint32_t)s_recs[i].got;
         }
     }
-    return sum;
+    /* Legacy rows have no running total. */
+    return running > sum ? running : sum;
 }
 
 void feed_counter_inc(feed_counter_t c)

@@ -13,6 +13,7 @@
 bool mqtt_eaten_today_format(weight_dg_t dg, char *buf, size_t len);
 void mqtt_eaten_today_set_device_id(const char *device_id);
 void mqtt_eaten_today_sync(void);
+void mqtt_meal_tick(uint32_t now_ms);
 void mqtt_eaten_today_connect_snapshot(void);
 
 void mqtt_eaten_today_test_reset(void);

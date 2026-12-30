@@ -4,6 +4,7 @@
 
 #include "feed_bowl.h"
 #include "feed_limit.h"
+#include "portion_estimate.h"
 
 #include "app.h"
 #include "bowl_mass_present.h"
@@ -63,7 +64,7 @@ schedule_fire_result_t feed_schedule_precheck(uint32_t now_ms)
 {
     uint32_t rem;
 
-    if (feed_limit_remaining_g(&rem) && rem == 0u) {
+    if (feed_limit_remaining_g(&rem) && WEIGHT_G_TO_DG(rem) < portion_estimate_dg()) {
         return SCHEDULE_FIRE_SKIPPED_LIMIT;
     }
     if (feed_overfill_should_skip_schedule(now_ms)) {
@@ -79,7 +80,7 @@ schedule_fire_result_t feed_schedule_fire(uint8_t g, uint32_t now_ms)
     {
         uint32_t rem;
 
-        if (feed_limit_remaining_g(&rem) && rem == 0u) {
+        if (feed_limit_remaining_g(&rem) && WEIGHT_G_TO_DG(rem) < portion_estimate_dg()) {
             dispense_record_refused(DISPENSE_SOURCE_SCHEDULE, g);
             return SCHEDULE_FIRE_SKIPPED_LIMIT;
         }

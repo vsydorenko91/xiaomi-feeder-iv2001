@@ -122,3 +122,33 @@ void test_feed_counters_persist(void)
     TEST_ASSERT_EQUAL_UINT32(1u, feed_counter_get(FEED_COUNTER_MQTT_LOST));
     TEST_ASSERT_EQUAL_UINT32(0u, feed_counter_get(FEED_COUNTER_JAMS));
 }
+
+void test_feed_history_daily_total_survives_refusals_and_reboot(void)
+{
+    feed_record_t r = rec(1u, 20261227u, 28, "ok");
+    setup();
+    feed_history_add(&r);
+    r = rec(2u, 20261227u, 0, "limit");
+    for (unsigned i = 0; i < FEED_HISTORY_DEPTH; ++i) {
+        feed_history_add(&r);
+    }
+    feed_history_test_reset();
+    TEST_ASSERT_EQUAL_UINT32(28u, feed_history_grams_on_day(20261227u));
+    r = rec(3u, 20261228u, 12, "ok");
+    feed_history_add(&r);
+    TEST_ASSERT_EQUAL_UINT32(12u, feed_history_grams_on_day(20261228u));
+}
+
+void test_feed_history_rc3_rows_preserve_day_total_without_backfill(void)
+{
+    const config_port_t *cfg = fake_config_port_get();
+    feed_record_t r;
+    setup();
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->write("hist", "f0",
+        "1798444808,20261228,s,8,6,1,ok,1,1,0,-,-,87,0,0,189,6,1,1,32"));
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->write("hist", "next", "1"));
+    TEST_ASSERT_TRUE(feed_history_get(0, &r));
+    TEST_ASSERT_EQUAL_INT(0, r.carry_dg);
+    TEST_ASSERT_EQUAL_INT(0, r.adjust_dg);
+    TEST_ASSERT_EQUAL_UINT32(32, feed_history_grams_on_day(20261228u));
+}

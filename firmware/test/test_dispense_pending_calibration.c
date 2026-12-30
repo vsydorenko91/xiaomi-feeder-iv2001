@@ -10,6 +10,8 @@
 #include "auto_tare.h"
 #include "dispense.h"
 #include "fake_time.h"
+#include "fake_config_port.h"
+#include "feed_limit.h"
 #include "fake_weight_port.h"
 #include "fake_motor_port.h"
 #include "motor_port_provider_host.h"
@@ -54,6 +56,8 @@ static void pending_cal_drain_mqtt(void)
 static void pending_cal_test_reset(void)
 {
     fake_time_reset();
+    fake_config_port_reset();
+    feed_limit_test_reset();
     motor_port_host_reset();
     fake_motor_port_reset();
     fake_weight_port_reset();

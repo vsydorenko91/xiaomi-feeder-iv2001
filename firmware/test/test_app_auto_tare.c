@@ -13,6 +13,7 @@
 #include "fake_display_port.h"
 #include "fake_mqtt_port.h"
 #include "fake_weight_port.h"
+#include "fake_time.h"
 #include "mqtt_bowl_weight.h"
 #include "mqtt_client_test.h"
 #include "mqtt_outbox.h"
@@ -78,13 +79,21 @@ static void app_auto_tare_test_setup_mqtt(void)
     mqtt_bowl_weight_set_device_id(TEST_DEVICE_ID);
 }
 
+static unsigned bowl_messages;
+
 static void app_auto_tare_test_drain_mqtt(void)
 {
     const mqtt_port_t *mqtt = fake_mqtt_port_get();
-
-    while (mqtt_outbox_pending() > 0) {
-        (void)mqtt_outbox_drain_one(mqtt);
+    bowl_messages = 0;
+    for (unsigned i = 0; mqtt_outbox_pending() > 0 && i < 128u; i++) {
+        if (mqtt_outbox_drain_one(mqtt) &&
+            strstr(fake_mqtt_port_state()->last_publish_topic, "/bowl_weight")) {
+            TEST_ASSERT_NOT_NULL(strstr(fake_mqtt_port_state()->last_publish_payload, "12.0"));
+            bowl_messages++;
+        }
+        fake_time_advance_ms(101u);
     }
+    TEST_ASSERT_EQUAL_UINT(0u, mqtt_outbox_pending());
 }
 
 static void app_auto_tare_test_reset(void)
@@ -148,7 +157,7 @@ void test_app_mqtt_bowl_weight_holds_presented_during_drift(void)
     app_auto_tare_test_drain_mqtt();
     mqtt = fake_mqtt_port_state();
     publishes_before = mqtt->publish_calls;
-    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "12.0"));
+    TEST_ASSERT_EQUAL_UINT(1u, bowl_messages);
 
     fake_weight_port_set_read_dg(119);
     post_display_tick(3000u);

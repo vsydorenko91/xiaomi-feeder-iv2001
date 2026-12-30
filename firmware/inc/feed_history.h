@@ -17,6 +17,8 @@ typedef struct {
     char src;          /* 's', 'm', 'b' */
     uint16_t want;
     int16_t got;
+    int16_t adjust_dg; /* correction applied to want, in 0.1 g */
+    int16_t carry_dg;  /* pending correction after this job */
     bool meas;
     char res[13];      /* ok, underfill, stuck, empty_hopper, aborted, limit */
     uint8_t por;

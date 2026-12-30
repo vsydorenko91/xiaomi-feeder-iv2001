@@ -325,5 +325,11 @@ void test_web_api_feed_next_reports_reason_and_new_routes(void)
     TEST_ASSERT_EQUAL_STRING("{\"ok\":false,\"error\":\"rejected\"}", resp);
     TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"lang\":\"fr\""));
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_post(WEB_API_POST_LANG, "{\"lang\":\"ru\"}", 13u, resp, sizeof(resp)));
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":true}", resp);
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_post(WEB_API_POST_LANG, "{\"lang\":\"de\"}", 13u, resp, sizeof(resp)));
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":false,\"error\":\"rejected\"}", resp);
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"lang\":\"ru\""));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"ota\":{\"state\":\""));
 }

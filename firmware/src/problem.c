@@ -19,14 +19,13 @@ static const char *const s_names[PROBLEM_CODE_MAX] = {
     [PROBLEM_BOWL_MISSING] = "Bowl missing at feed",
     [PROBLEM_CONNECTION] = "Connection lost",
     [PROBLEM_TIME] = "Time not synced",
-    [PROBLEM_DAILY_LIMIT] = "Daily limit reached",
     [PROBLEM_NOT_EATEN] = "Not eaten",
     [PROBLEM_TASK_STALL] = "Task stalled",
 };
 
 static const problem_code_t s_priority[] = {
     PROBLEM_FEED_FAILED, PROBLEM_HOPPER_EMPTY, PROBLEM_BOWL_MISSING, PROBLEM_NOT_EATEN,
-    PROBLEM_DAILY_LIMIT, PROBLEM_TASK_STALL, PROBLEM_CONNECTION, PROBLEM_TIME,
+    PROBLEM_TASK_STALL, PROBLEM_CONNECTION, PROBLEM_TIME,
 };
 
 static bool problem_valid(problem_code_t code)

@@ -19,3 +19,18 @@ describe('i18n', () => {
         assert.equal(tr(errorWords('no_meal_today'), 'fr'), 'plus de repas prévu aujourd’hui');
     });
 });
+
+import { FR, RU } from './logic.mjs';
+it('supports Russian labels, browser locales, portions and problems', () => {
+    assert.equal(pickLang('ru', 'fr'), 'ru');
+    assert.equal(pickLang('en', 'ru-RU'), 'en');
+    assert.equal(pickLang('', 'ru-RU'), 'ru');
+    for (const key of Object.keys(FR)) assert.ok(RU[key], key);
+    assert.equal(tr('Schedule', 'ru'), 'Расписание');
+    assert.equal(tr('05:30 · 8g', 'ru'), '05:30 · 8 г');
+    assert.equal(tr('Next feed · in 17 min', 'ru'), 'Следующее кормление через 17 мин');
+    assert.equal(tr('Connection lost (12 min)', 'ru'), 'Связь потеряна (12 мин)');
+    assert.equal(tr('21 portion(s)', 'ru'), '21 порция');
+    assert.equal(tr('12 portion(s)', 'ru'), '12 порций');
+    assert.equal(tr('2 portion(s)', 'ru'), '2 порции');
+});

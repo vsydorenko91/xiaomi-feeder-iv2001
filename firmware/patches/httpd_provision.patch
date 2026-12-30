@@ -176,61 +176,37 @@ index ee25b07a..2eae13ee 100644
  
 -
 diff --git a/middleware/third_party/httpd/src/proc.c b/middleware/third_party/httpd/src/proc.c
-index 1ad4cd80..80905730 100644
 --- a/middleware/third_party/httpd/src/proc.c
 +++ b/middleware/third_party/httpd/src/proc.c
-@@ -52,6 +52,10 @@
-    so makefile set file dependence "src/proc.o: webpage.h" */
- #include "webpage.h"
+@@ -54,2 +54,6 @@
  
 +#if WEB_UI_ENABLE
 +#include "web_ui.h"
 +#endif
 +
  static const char * rfc1123_format = "%a, %d %b %Y %H:%M:%S GMT";
+@@ -350,2 +354,21 @@
  
- static void send_error(struct connstruct *cn, int err);
-@@ -394,15 +398,31 @@ void procsendhead(struct connstruct *cn)
- 		return ;
- 	}
-     memset(sendbuf, 0, MAXREQUESTLENGTH);
--    snprintf(sendbuf, MAXREQUESTLENGTH - 1, HTTP_VERSION" 200 OK\r\n"
--        "Server: %s\r\n"
--        "Date: %s\r\n"
--        "Pragma: no-cache\r\n"
--        "Cache-Control: no-cache\r\n"
--        "Content-Type: %s\r\n"
--        "Last-Modified: %s\r\n"
--        "Connection: close\r\n\r\n",
--        date, server_version, getmimetype(cn->actualfile), last_modified);
 +#if WEB_UI_ENABLE
-+    if (web_ui_is_active()
-+        && strcmp(cn->actualfile, CONFIG_HTTP_HOME_HTML) == 0) {
-+        snprintf(sendbuf, MAXREQUESTLENGTH - 1, HTTP_VERSION" 200 OK\r\n"
-+            "Server: %s\r\n"
-+            "Date: %s\r\n"
-+            "Pragma: no-cache\r\n"
++    /* The compressed page is independent of the SDK RTC and file timestamps. */
++    if (web_ui_is_active() && strcmp(cn->actualfile, CONFIG_HTTP_HOME_HTML) == 0) {
++        char header[224];
++        int n = snprintf(header, sizeof(header), HTTP_VERSION" 200 OK\r\n"
 +            "Cache-Control: no-cache\r\n"
 +            "Content-Type: text/html; charset=utf-8\r\n"
 +            "Content-Encoding: gzip\r\n"
-+            "Connection: close\r\n\r\n",
-+            date, server_version);
-+    } else
-+#endif
-+    {
-+        snprintf(sendbuf, MAXREQUESTLENGTH - 1, HTTP_VERSION" 200 OK\r\n"
-+            "Server: %s\r\n"
-+            "Date: %s\r\n"
-+            "Pragma: no-cache\r\n"
-+            "Cache-Control: no-cache\r\n"
-+            "Content-Type: %s\r\n"
-+            "Last-Modified: %s\r\n"
-+            "Connection: close\r\n\r\n",
-+            date, server_version, getmimetype(cn->actualfile), last_modified);
++            "Content-Length: %lu\r\n"
++            "Connection: close\r\n\r\n", (unsigned long)web_ui_gz_len());
++        if (n <= 0 || (size_t)n >= sizeof(header) ||
++            special_write(cn->networkdesc, header, (size_t)n) != n) {
++            removeconnection(cn);
++            return;
++        }
++        procreadfile(cn);
++        return;
 +    }
- 
-     write_len = special_write(cn->networkdesc, sendbuf, strlen(sendbuf));
-     ax_free(sendbuf);
++#endif
+     getCurrentTime(date);
 diff --git a/middleware/third_party/httpd/web_c/web__index_html.c b/middleware/third_party/httpd/web_c/web__index_html.c
 index 873a651c..ff47cc33 100644
 --- a/middleware/third_party/httpd/web_c/web__index_html.c

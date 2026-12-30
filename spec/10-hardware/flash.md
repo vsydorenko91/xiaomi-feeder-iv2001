@@ -2,35 +2,19 @@
 
 ## Flash chip
 
-**2 MB** (16 Mbit) 1.8 V SPI NOR. Two parts have been seen on IV2001 units,
-both with the same geometry and command set:
+16 Mbit / **2 MB** SPI NOR. Units carry one of two parts:
 
-| Part | JEDEC ID | Evidence |
-|------|----------|----------|
-| Winbond W25Q16DW | `0xEF 0x60 0x15` | `[probe]` `[bootlog]` |
-| GigaDevice GD25LQ16 | `0xC8 0x60 0x15` | `[bootlog]` 2026-11-05, unit whose bootloader hung in flash init |
+| Part | JEDEC ID | Source |
+| ---- | -------- | ------ |
+| **Winbond W25Q16DW** | `0xEF 0x60 0x15` | `[probe]` `[bootlog]` |
+| **GigaDevice GD25LQ16** | `0xC8 0x60 0x15` | `[bootlog]` |
 
-The SDK flash-combo tables include neither part by default. A bootloader that
-lacks the entry for the fitted chip stops in `custom_setSFI` (infinite loop
-when the ID is not in the table) with no further UART output and no watchdog
-reset, right after `hal_clock_set_pll_dcm_init`. Both IDs therefore need an
-entry (`flash_combo_w25q16dw.patch`, `flash_combo_gd25lq16.patch`). `[bootlog]`
-
-The SDK flash driver also compiles vendor support per manufacturer (`SF_DAL_*`
-in `hal_flash_opt_gen.h`); only Macronix and Winbond are on by default. With
-the combo entry present but `SF_DAL_GIGADEVICE` off, `hal_flash_init()` stops on
-an assertion for manufacturer `0xC8` (UART stops after `hal_flash_init`).
-`flash_dal_gigadevice.patch` enables it. `[bootlog]` 2026-11-05
-
-The flash-controller (SFI) settings for the GigaDevice part are not the
-Winbond ones. Copying the Winbond QPI sequence made the ID read back `FF FF FF`
-after `custom_setSFI` and `CMEM_Index()` returned -1 (hang). The values in
-`flash_combo_gd25lq16.patch` are those of the stock firmware's bootloader table
-entry for JEDEC `C8 60 15` (read from the flash backup): quad SPI direct read
-`0xEB0B5770`, `SFI_MISC_CTL` `0x52F80300`, sample delay `0x1D00001D`, device init
-`50`, `01 02 02`, `05 01`, `77 FF`, no QPI entry. `[bootlog]` 2026-11-05
+The SDK flash-combo tables include neither part by default — a custom entry
+for each is required for flash init to succeed. `[bootlog]`
 
 ## Chip characteristics
+
+### W25Q16DW
 
 Verified against Winbond W25Q16DW datasheet (Rev J, Sep 2014)
 `[ds:W25Q16DW]`.
@@ -47,6 +31,27 @@ Verified against Winbond W25Q16DW datasheet (Rev J, Sep 2014)
 | Interface    | Standard / Dual / Quad SPI, QPI | `[ds:W25Q16DW]` §2 |
 | Endurance    | >100,000 erase/program cycles | `[ds:W25Q16DW]` §2 |
 | Data retention | >20 years (typ.)        | `[ds:W25Q16DW]` §2 |
+
+### GD25LQ16
+
+The C and E revisions report the same JEDEC ID, so firmware cannot tell them
+apart. Values are from the
+[GD25LQ16C datasheet](https://download.gigadevice.com/Datasheet/DS-00289-GD25LQ16C-Rev2.1.pdf)
+(DS-00289 Rev 2.1); the
+[GD25LQ16E](https://download.gigadevice.com/Datasheet/DS-00576-GD25LQ16E-Rev1.4.pdf)
+(DS-00576 Rev 1.4) matches except where noted.
+
+| Parameter    | Value                     | Source          |
+| ------------ | ------------------------- | --------------- |
+| Capacity     | 2 MB (2048 KB)            | `[ds:GD25LQ16C]` §1 |
+| Supply       | 1.65–2.1 V                | `[ds:GD25LQ16C]` §1 |
+| JEDEC ID     | `0xC8 0x60 0x15`          | `[ds:GD25LQ16C]` §7.25 |
+| Page size    | 256 bytes                 | `[ds:GD25LQ16C]` §1 |
+| Sector erase | 4 KB uniform              | `[ds:GD25LQ16C]` §1 |
+| Block erase  | 32 KB and 64 KB uniform   | `[ds:GD25LQ16C]` §1 |
+| Interface    | Standard / Dual / Quad SPI; QPI on the E revision only | `[ds:GD25LQ16C]` §1, `[ds:GD25LQ16E]` §4.2 |
+| Endurance    | ≥100,000 erase/program cycles | `[ds:GD25LQ16C]` §1 |
+| Data retention | 20 years (typ.)         | `[ds:GD25LQ16C]` §1 |
 
 ### Page program rules (OTA-relevant)
 
@@ -84,9 +89,8 @@ bootloader source; we build our own.
 - **No sacred regions.** There is no irreplaceable factory data in flash
 that must be preserved. MAC is in efuse; WiFi regulatory config is
 runtime. A clean chip-erase + full reprogram is a valid workflow.
-- **Flash combo override required.** The JEDEC ID of every supported part
-(table above) must be in the SDK's flash-combo table at build time or the
-flash init will hang.
+- **Flash combo override required.** Both JEDEC IDs must be added to the
+SDK's flash-combo table at build time or the flash init will fail.
 - **Recovery:** the MT7682 boot ROM provides a UART0 (GPIO21/22) download
 mode regardless of flash contents. Even a fully erased chip can be
 programmed via the MediaTek IoT Flash Tool. `[bootlog]`

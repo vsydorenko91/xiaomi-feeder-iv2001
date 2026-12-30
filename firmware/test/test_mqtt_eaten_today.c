@@ -93,3 +93,29 @@ void test_mqtt_eaten_today_sync_publishes_only_on_change(void)
     mqtt_eaten_today_sync();
     TEST_ASSERT_EQUAL_UINT(0, mqtt_outbox_pending());
 }
+
+void test_meal_grouping_and_reboot(void)
+{
+    const fake_mqtt_port_state_t *mqtt;
+    setup();
+    eat(500, 420);
+    mqtt_meal_tick(500u);
+    eat(420, 380);
+    mqtt_meal_tick(30500u);
+    drain_outbox();
+    mqtt = fake_mqtt_port_state();
+    TEST_ASSERT_EQUAL_STRING("petfeeder/ddeeff/meals_today", mqtt->last_publish_topic);
+    TEST_ASSERT_EQUAL_STRING("1", mqtt->last_publish_payload);
+    TEST_ASSERT_TRUE(mqtt->last_publish_retain);
+    mqtt_meal_tick(150499u);
+    TEST_ASSERT_EQUAL_UINT(0u, mqtt_outbox_pending());
+    mqtt_meal_tick(150500u);
+    drain_outbox();
+    TEST_ASSERT_EQUAL_STRING("petfeeder/ddeeff/meal", mqtt->last_publish_topic);
+    TEST_ASSERT_EQUAL_STRING("{\"event_type\":\"meal\",\"grams\":12,\"duration_s\":30}", mqtt->last_publish_payload);
+    TEST_ASSERT_FALSE(mqtt->last_publish_retain);
+    eaten_today_init(20261105u);
+    TEST_ASSERT_EQUAL_UINT32(1u, eaten_today_meals());
+    eaten_today_on_idle_sample(380, true, 20261106u);
+    TEST_ASSERT_EQUAL_UINT32(0u, eaten_today_meals());
+}

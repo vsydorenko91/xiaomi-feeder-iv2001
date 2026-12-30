@@ -66,6 +66,39 @@ static uint32_t s_settle_start_ms;
 static uint8_t s_zero_delta_streak;
 static motor_run_stats_t s_job_motor;   /* accumulated over the job's bursts */
 static bool s_bowl_at_start;
+static uint32_t s_correction_day;
+
+static weight_dg_t scheduled_carry(uint32_t day)
+{
+    feed_record_t previous;
+    if (day == 0u || !feed_history_get(0, &previous) || previous.day != day) {
+        return 0;
+    }
+    return previous.carry_dg;
+}
+
+/* A single large error must never cause a missed meal to be replayed. */
+static weight_dg_t bounded_correction(weight_dg_t nominal, weight_dg_t delta)
+{
+    weight_dg_t cap = nominal / 2;
+    weight_dg_t portion = portion_estimate_dg();
+    if (cap > portion) {
+        cap = portion;
+    }
+    return delta > cap ? cap : (delta < -cap ? -cap : delta);
+}
+
+static weight_dg_t scheduled_target(weight_dg_t nominal, uint32_t day)
+{
+    weight_dg_t target = nominal + bounded_correction(nominal, scheduled_carry(day));
+    if (target < WEIGHT_G_TO_DG(SCHEDULE_G_MIN)) {
+        return WEIGHT_G_TO_DG(SCHEDULE_G_MIN);
+    }
+    if (target > WEIGHT_G_TO_DG(SCHEDULE_G_MAX)) {
+        return WEIGHT_G_TO_DG(SCHEDULE_G_MAX);
+    }
+    return target;
+}
 
 static void dispense_accumulate_motor(void)
 {
@@ -134,6 +167,7 @@ static void dispense_record_base(feed_record_t *r, dispense_source_t src, uint16
         r->t = (uint32_t)epoch;
     }
     r->day = eaten_today_day_key_now();
+    r->carry_dg = (int16_t)scheduled_carry(r->day);
     r->src = dispense_source_char(src);
     r->want = want_g;
     strcpy(r->why, "-");
@@ -149,8 +183,7 @@ void dispense_record_refused(dispense_source_t src, uint16_t want_g)
     dispense_record_base(&r, src, want_g);
     strcpy(r.res, "limit");
     feed_history_add(&r);
-    feed_counter_inc(FEED_COUNTER_FAILED);
-    problem_raise(PROBLEM_DAILY_LIMIT, "limit reached");
+    /* Policy refusal is recorded in history, not a motor failure. */
     app_log_info("dispense", "daily limit reached: %u g refused", (unsigned)want_g);
     mqtt_feed_limit_sync();
 }
@@ -166,15 +199,14 @@ static bool dispense_limit_gate(dispense_source_t src, uint16_t want_g, uint8_t 
     if (src == DISPENSE_SOURCE_UART || !feed_limit_remaining_g(&rem)) {
         return true;
     }
-    if (rem == 0u) {
+    if (WEIGHT_G_TO_DG(rem) < est) {
         dispense_record_refused(src, want_g);
         return false;
     }
     if (want_dg > (uint32_t)WEIGHT_G_TO_DG(rem)) {
         uint32_t p = (uint32_t)WEIGHT_G_TO_DG(rem) / (uint32_t)est;
 
-        *portions_io = (uint8_t)(p < 1u ? 1u : p);
-        problem_raise(PROBLEM_DAILY_LIMIT, "meal shortened");
+        *portions_io = (uint8_t)p;
         app_log_info("dispense", "daily limit: %lu g left, %u portion(s)",
                      (unsigned long)rem, (unsigned)*portions_io);
     }
@@ -220,6 +252,18 @@ static void dispense_after_job(uint32_t now_ms, int32_t grams, bool measured, in
     r.ma = s_job_motor.max_ma;
     r.dur = (uint16_t)((s_job_motor.dur_ms + 500u) / 1000u);
     r.bowl = s_bowl_at_start;
+    if (s_gram_job && s_correction_day != 0u) {
+        weight_dg_t nominal = WEIGHT_G_TO_DG(s_target_grams);
+        r.adjust_dg = (int16_t)(s_target_dg - nominal);
+        if (s_correction_day == r.day && measured && r.bowl &&
+            s_outcome == DISPENSE_OUTCOME_SUCCESS && s_total_portions > 0u &&
+            raw_delta >= (int32_t)s_total_portions * PORTION_SAMPLE_MIN_DG &&
+            raw_delta <= (int32_t)s_total_portions * PORTION_SAMPLE_MAX_DG) {
+            r.carry_dg = (int16_t)bounded_correction(nominal, s_target_dg - raw_delta);
+        }
+        app_log_info("dispense", "schedule: plan %u g, adjustment %d dg, next %d dg",
+                     (unsigned)s_target_grams, (int)r.adjust_dg, (int)r.carry_dg);
+    }
     feed_history_add(&r);
 
     feed_counter_inc(ok ? FEED_COUNTER_OK : FEED_COUNTER_FAILED);
@@ -568,7 +612,11 @@ static void dispense_after_settle(uint32_t now_ms)
         return;
     }
 
-    if (dg_delivered >= s_target_dg - DISPENSE_COMP_TOLERANCE_DG) {
+    weight_dg_t tolerance = DISPENSE_COMP_TOLERANCE_DG;
+    if (s_gram_job && s_correction_day != 0u && portion_estimate_dg() / 2 < tolerance) {
+        tolerance = portion_estimate_dg() / 2;
+    }
+    if (dg_delivered >= s_target_dg - tolerance) {
         s_outcome = DISPENSE_OUTCOME_SUCCESS;
         dispense_publish_terminal(now_ms, event_grams, measured, raw_delta_dg);
         return;
@@ -599,6 +647,20 @@ static void dispense_after_settle(uint32_t now_ms)
             extra = DISPENSE_PORTIONS_MAX;
         }
 
+        uint32_t rem;
+        if (s_source != DISPENSE_SOURCE_UART && feed_limit_remaining_g(&rem)) {
+            weight_dg_t left = WEIGHT_G_TO_DG(rem) - (dg_delivered > 0 ? dg_delivered : 0);
+            weight_dg_t fit = left > 0 ? left / portion_estimate_dg() : 0;
+            if (fit < extra) {
+                app_log_info("dispense", "daily limit: compensation limited");
+                if (fit == 0) {
+                    s_outcome = DISPENSE_OUTCOME_UNDERFILL;
+                    dispense_publish_terminal(now_ms, event_grams, measured, raw_delta_dg);
+                    return;
+                }
+                extra = (uint8_t)fit;
+            }
+        }
         err = dispense_kick_motor(extra);
         if (err != PORT_OK) {
             s_outcome = DISPENSE_OUTCOME_ABORTED;
@@ -726,6 +788,7 @@ void dispense_start_from_request(const app_dispense_request_t *req)
         return;
     }
 
+    s_correction_day = 0u;
     if (req->kind == DISPENSE_KIND_GRAMS) {
         uint8_t grams = (uint8_t)req->target;
         uint8_t portions;
@@ -738,7 +801,15 @@ void dispense_start_from_request(const app_dispense_request_t *req)
             return;
         }
 
-        portions = portion_estimate_portions_for_dg(WEIGHT_G_TO_DG(grams), DISPENSE_PORTIONS_MAX);
+        now_ms = (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS);
+        (void)dispense_capture_baseline(now_ms);
+        s_mode = dispense_resolve_mode(req);
+        if (req->source == DISPENSE_SOURCE_SCHEDULE && s_mode == DISPENSE_MODE_COMPENSATED &&
+            dispense_scale_trusted(s_baseline_dg, s_baseline_valid)) {
+            s_correction_day = eaten_today_day_key_now();
+        }
+        s_target_dg = scheduled_target(WEIGHT_G_TO_DG(grams), s_correction_day);
+        portions = portion_estimate_portions_for_dg(s_target_dg, DISPENSE_PORTIONS_MAX);
         if (portions < DISPENSE_PORTIONS_MIN) {
             portions = DISPENSE_PORTIONS_MIN;
         }
@@ -754,21 +825,17 @@ void dispense_start_from_request(const app_dispense_request_t *req)
         dispense_job_stats_begin();
 
         s_target_grams = grams;
-        s_target_dg = WEIGHT_G_TO_DG(grams);
         s_gram_job = true;
         s_portions = portions;
         s_total_portions = portions;
         s_batch_portions = portions;
         s_source = req->source;
-        s_mode = dispense_resolve_mode(req);
         s_batch_count = 1u;
         s_zero_delta_streak = 0u;
         s_job_pending = false;
         s_phase = DISPENSE_PHASE_MOTOR;
         dispense_sync_runtime_active();
 
-        now_ms = (uint32_t)(xTaskGetTickCount() * (TickType_t)portTICK_PERIOD_MS);
-        (void)dispense_capture_baseline(now_ms);
         s_last_settle_dg = s_baseline_valid ? s_baseline_dg : 0;
         dispense_note_bowl_at_start();
 
@@ -917,6 +984,7 @@ void dispense_test_reset(void)
     s_gram_job = false;
     s_mode = DISPENSE_MODE_OPEN_LOOP;
     s_batch_count = 0u;
+    s_correction_day = 0u;
     s_target_grams = 0u;
     s_target_dg = 0;
     s_baseline_dg = 0;

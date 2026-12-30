@@ -232,4 +232,3 @@ void test_web_admin_keyed_read_on_shared_paths(void)
     req("POST", "/api/feed/mode", "key=nope\n", resp, sizeof(resp));
     TEST_ASSERT_EQUAL_STRING("{\"ok\":false,\"error\":\"unauthorized\"}", resp);
 }
-

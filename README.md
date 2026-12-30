@@ -1,10 +1,14 @@
-# @oddware/xiaomi.feeder.iv2001
+# xiaomi-feeder-iv2001
 
 Open-source replacement firmware for the **Xiaomi Smart Pet Food Feeder 2**
 (retail XMWSQ02, cloud model `xiaomi.feeder.iv2001`).
 
 Local-only MQTT control for Home Assistant, Homey, or any MQTT broker, plus an
 optional LAN web admin UI. No cloud, no MIoT, no phone-home.
+
+> **This firmware feeds animals and can brick the device.** Read
+> [SAFETY.md](SAFETY.md) before flashing, and keep a backup way to feed your
+> pets while you try it.
 
 ## Early, but usable with Home Assistant
 
@@ -40,17 +44,15 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 
 - [x] Wi-Fi STA (stored credentials, connect lifecycle)
 - [x] MQTT broker session (LWT on `connection`, device condition on `state`, reconnect backoff)
-- [x] MQTT OTA command (`cmd/ota`; refused during a dispense; one-command helper [`tools/ota/push.py`](tools/ota/push.py); or one-button install from a stored firmware folder URL, HA button *Install firmware update*)
-- [x] MQTT `cmd/reboot`
+- [x] MQTT OTA command (`cmd/ota`)
 - [ ] TLS
 - [x] Home Assistant / MQTT integration [partial] — auto-discovery with Diagnostics
   and Configuration entity sections; dispense button, bowl error, bowl weight,
   battery, battery pack voltage (diagnostic), mains connected, hopper level,
   device timezone (diagnostic), dispense completed event, feeding schedule
   (config, with full JSON attributes), weight compensation (config), overfill protection
-  (config), and overfill threshold (config), child lock, custom dispense amount, eaten today,
-  display mode / brightness / battery-off delay, reboot, reset-eaten and calibrate buttons, Wi-Fi on battery, firmware URL + install button, raw hopper IR,
-  firmware state and bank (see
+  (config), and overfill threshold (config); pending: child lock, custom dispense
+  grams, eaten today, display mode, display brightness (see
   [`mqtt-protocol.md`](spec/30-processes/mqtt-protocol.md))
 - [x] LAN web admin UI on port 80 when STA is up (`WEB_UI_ENABLE=y`; see
   [`web-ui.md`](spec/30-processes/web-ui.md))
@@ -59,9 +61,8 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 
 - [x] Captive portal on first boot (home Wi-Fi + MQTT via `PetFeeder-XXXX` AP)
 - [x] Factory reset via UART CLI (`factory-reset`)
-- [x] Boots on boards fitted with the GigaDevice GD25LQ16 flash (JEDEC C8 60 15)
-- [ ] Re-provisioning via pin-hole reset (short press, temporary AP)
-- [x] Factory reset via pin-hole reset (long press, 7 s)
+- [ ] Re-provisioning via pin-hole reset (short press)
+- [ ] Factory reset via pin-hole reset (long press)
 
 ### Feeding
 
@@ -82,17 +83,17 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 - [x] Hopper level sensing (IR + dispense weight check; UART and MQTT `hopper`)
 - [x] Status pictographs (Wi-Fi, MQTT, dispense, bowl error, child lock)
 - [x] Bowl missing / calibration fault detection (`bowl_error` on `state`, HA sensor)
-- [x] Alternate display modes (bowl weight, eaten today), brightness 0–4 (0 = panel off), idle blank on battery
-- [x] Status lightbar: green = healthy, orange = bowl / hopper / low-battery problem (MQTT `cmd/display`, HA select/numbers)
-- [x] MQTT `cmd/calibrate` (zero / span) and `cmd/display`; raw hopper IR on `hopper_ir`
+- [ ] Alternate display modes (eaten today, off) from product paths
+- [ ] MQTT `cmd/calibrate` and `cmd/display` (UART/CLI paths exist)
 
 ### Controls
 
 - [x] Physical button input and gesture detection
 - [x] Manual dispense button (short press)
-- [x] Child lock — reset+dispense combo, persistent NVRAM, display feedback, MQTT `child_lock` / `cmd/child_lock`, HA switch
-- [x] Rear power button: long press sleeps (soft sleep), any press wakes
-- [x] Pin-hole long press factory reset (short press re-provisioning: not yet)
+- [x] Child lock [partial] — reset+dispense combo, persistent NVRAM, display feedback;
+  MQTT / HA entity pending (`cmd/config` does not accept `child_lock` yet)
+- [ ] Rear power button sleep / wake
+- [ ] Pin-hole reset gestures (see Provisioning)
 
 ### Power & battery
 
@@ -104,11 +105,10 @@ reporting, conservation) and [`controls.md`](spec/20-stories/controls.md)
 
 - [x] Mains vs battery source detection (UART and MQTT `mains`)
 - [x] Battery voltage and percentage (MQTT `battery`, `battery_voltage`; HA sensors)
-- [x] Power state machine (Normal / Battery / Sleep, software sleep)
-- [x] Low-battery conservation (< 15 %: Wi-Fi only around feeds, screen off after 10 s; dispense kept)
-- [x] Wi-Fi on battery (`on` / `off` / `scheduled_only`; HA select, web page)
-- [x] Sleep / wake (rear power button)
-- [ ] Hardware low-power sleep of the MT7682
+- [ ] Power state machine (Normal / Battery / Sleep)
+- [ ] Low-battery warning and conservation (display / Wi-Fi off; keep dispense)
+- [ ] Wi-Fi on battery (`on` / `off` / `scheduled_only`)
+- [ ] Sleep / wake (rear power button)
 
 ### Scheduling
 
@@ -117,11 +117,11 @@ reporting, conservation) and [`controls.md`](spec/20-stories/controls.md)
 - [x] Global enable, today-only override, per-slot skip, and runtime status
   (`pending`, `skipped`, `skipped_full`, `dispensed`, …)
 - [x] Next-feed reporting (`schedule/next` MQTT topic and web API)
-- [x] Eaten-today tracking and MQTT sensor (`eaten_today`, midnight reset, persisted)
+- [ ] Eaten-today tracking and MQTT sensor
 
 ## Quick start
 
-From this directory:
+From the repository root:
 
 ```bash
 ./tools/bootstrap.sh
@@ -200,8 +200,12 @@ MQTT-triggered A/B updates from a dev machine. See
 [`tools/ota/README.md`](tools/ota/README.md).
 
 ```bash
-./tools/ota/mqtt-ota.sh --device-id 768722 --skip-build
+./tools/ota/mqtt-ota.sh --device-id <ID> --skip-build
 ```
+
+`<ID>` is the feeder's MQTT device ID: the last six hex digits of its Wi-Fi
+MAC unless `mqtt/device_id` is set (see
+[`config-store.md`](spec/30-processes/config-store.md)).
 
 ## Repository layout
 
@@ -217,6 +221,13 @@ external/       Gitignored — Airoha IoT SDK and Wine flash tool
 Committed tree: `firmware/`, `spec/`, `tools/`, Unity test sources. The SDK is
 not vendored.
 
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first:
+design and architecture changes start as a design discussion, behaviour is specified
+in [`spec/`](spec/) before it is coded, and nothing may come from the stock
+firmware (clean-room rule).
+
 ## Safety
 
 See [SAFETY.md](SAFETY.md). UART0 recovery on GPIO21/22.
@@ -229,4 +240,4 @@ MediaTek binaries are redistributed.
 
 ## License
 
-See repository root LICENSE. Third-party notices in [NOTICE](NOTICE).
+[MIT](LICENSE). Third-party notices in [NOTICE](NOTICE).

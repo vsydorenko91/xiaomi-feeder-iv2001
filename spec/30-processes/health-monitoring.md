@@ -50,7 +50,7 @@ NVDM group `hist`, key `counters` (CSV), written when a counter changes:
 | Counter | Incremented when |
 |---------|------------------|
 | `feeds_ok` | A job ends `ok` or `underfill` |
-| `feeds_failed` | A job ends `stuck`, `empty_hopper`, `aborted` or `limit` |
+| `feeds_failed` | A job ends `stuck`, `empty_hopper`, `aborted` |
 | `jams` | The motor starts an anti-jam retry |
 | `mqtt_lost` | The MQTT session drops while armed (any cause) |
 | `boots` | The firmware starts |
@@ -73,7 +73,7 @@ web) or their own clear rule.
 | E3 | Bowl missing at feed | latched | A job starts while the scale reports the bowl missing (the job still runs) | — |
 | E4 | Connection lost | latched | MQTT session down for more than `[tune]` 5 min while armed | — |
 | E5 | Time not synced | live | Wall clock not set (schedule cannot run), from `[tune]` 2 min after boot | — |
-| E6 | Daily limit reached | latched | A job is refused or shortened by the daily limit | local midnight |
+| E6 | Daily limit reached | reserved | Informational only, no problem or failure count | — |
 | E7 | Not eaten | latched | See [Not-eaten alert](#not-eaten-alert) | consumption detected |
 | E9 | Task stalled | latched | See [Task watch](#task-watch) | — |
 
@@ -99,26 +99,28 @@ a red banner with the text and a *Clear* button (`POST /api/problem_clear`).
 on screen, the digits cycle `[tune]` 1.5 s `Err` → 1.5 s `E` + code digit
 (`E 1`) → 3 s normal content. The gram unit is hidden during the two error
 phases; icons keep their normal state. The shown code is the most important
-active one in the order E1, E2, E3, E7, E6, E9, E4, E5. While blanked (idle
+active one in the order E1, E2, E3, E7, E9, E4, E5. While blanked (idle
 screen-off) the panel stays off.
 
 ## Daily limit
 
 NVDM `feed/daily_max_g` (0 = off, 10–2000, default 0). The feeder sums the
 grams delivered today (history `got` of records whose `day` is today's local
-date; while the clock is unknown, records with `day` 0). Before a job starts:
+date; while the clock is unknown, records with `day` 0). Every record stores the running total for its day, including refusals. The
+newest total survives ring wrap and reboot. Older records without totals are
+summed until the first new record. Before a job starts:
 
-- delivered today ≥ limit → the job is refused: history record `res=limit`,
-  `got=0`, E6, and a schedule slot goes to state `skipped_limit`. A command
+- remaining allowance below one estimated portion → the job is refused: history record `res=limit`,
+  `got=0`, and a schedule slot goes to state `skipped_limit`. A command
   (MQTT/web/button) is accepted and then refused at start: the refusal shows in
-  the history and the Problem state.
+  the history only. The web status explains when less than one portion remains.
 - otherwise, when the target exceeds the remaining allowance, it is reduced to
-  `max(1, floor(remaining / portion size))` portions, E6 is raised and the job
-  runs.
+  `floor(remaining / portion size)` portions and the job
+  runs. Compensation batches also reserve the measured delivery before deciding how many more portions fit.
 
 Settable with `cmd/feed_limit {"daily_max_g":N}`; state retained on
 `.../feed/limit` `{"daily_max_g":N,"today_g":G}`. HA `number` *Daily limit*
-(config, g, 0–2000, step 10). Web: **Settings → Feeding**.
+(config, g, 0–2000, step 1). Web: **Settings → Feeding**.
 
 ## Not-eaten alert
 
