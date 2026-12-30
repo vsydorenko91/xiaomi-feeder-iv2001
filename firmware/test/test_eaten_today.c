@@ -67,7 +67,7 @@ void test_eaten_today_rise_is_never_counted_and_rebases(void)
 {
     setup();
     feed(300, 8u, DAY1);
-    feed(600, 8u, DAY1);   /* food added */
+    feed(600, EATEN_TODAY_RISE_CONFIRM_SAMPLES + 8u, DAY1);   /* food added by hand */
     feed(550, 8u, DAY1);   /* ate 5 g from the new level */
     TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
 }
@@ -222,5 +222,35 @@ void test_eaten_today_reference_waits_for_settled_level(void)
     eaten_today_on_idle_sample(950, true, DAY1);
     feed(900, 8u, DAY1);
     feed(850, 8u, DAY1);
+    TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
+}
+
+void test_eaten_today_brief_press_on_bowl_is_not_counted(void)
+{
+    setup();
+    feed(300, 8u, DAY1);
+    feed(420, 40u, DAY1);  /* paw on the bowl for 20 s */
+    feed(300, 8u, DAY1);   /* released: back to the same level */
+    TEST_ASSERT_EQUAL_INT32(0, eaten_today_total_dg());
+}
+
+void test_eaten_today_press_then_eating_counts_only_real_drop(void)
+{
+    setup();
+    feed(300, 8u, DAY1);
+    feed(400, 20u, DAY1);  /* head pressing while eating */
+    feed(260, 8u, DAY1);   /* ate 4 g below the level before the press */
+    TEST_ASSERT_EQUAL_INT32(40, eaten_today_total_dg());
+}
+
+void test_eaten_today_rise_rebases_after_confirm_window(void)
+{
+    setup();
+    feed(300, 8u, DAY1);
+    feed(500, EATEN_TODAY_RISE_CONFIRM_SAMPLES - 1u, DAY1);
+    feed(450, 8u, DAY1);   /* rise not confirmed yet: 450 > 300, nothing eaten */
+    TEST_ASSERT_EQUAL_INT32(0, eaten_today_total_dg());
+    feed(500, EATEN_TODAY_RISE_CONFIRM_SAMPLES + 8u, DAY1);
+    feed(450, 8u, DAY1);   /* confirmed level 50 g, ate 5 g */
     TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
 }

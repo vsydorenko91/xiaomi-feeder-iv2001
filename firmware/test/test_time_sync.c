@@ -220,3 +220,33 @@ void test_time_sync_request_no_network_without_wifi(void)
     time_sync_init();
     TEST_ASSERT_EQUAL(TIME_SYNC_REQUEST_NO_NETWORK, time_sync_request_now());
 }
+
+void test_time_sync_clock_stays_valid_during_resync(void)
+{
+    fake_time_port_reset();
+    time_sync_test_reset();
+
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    fake_time_port_queue_sync_result(true, TEST_EPOCH);
+    time_sync_poll(1000u);
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+
+    time_sync_poll(1000u + (6u * 60u * 60u * 1000u));   /* periodic resync starts */
+    TEST_ASSERT_TRUE(fake_time_port_sync_pending());
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+
+    time_sync_on_wifi_ready();                          /* reconnect resync */
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+}
+
+void test_time_sync_first_sync_in_progress_is_not_valid(void)
+{
+    fake_time_port_reset();
+    time_sync_test_reset();
+
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    TEST_ASSERT_TRUE(fake_time_port_sync_pending());
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+}

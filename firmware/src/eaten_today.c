@@ -24,6 +24,7 @@ static void meals_reset(void)
 }
 static weight_dg_t s_ref_dg;
 static bool s_ref_valid;
+static unsigned s_rise_samples;
 static weight_dg_t s_win[EATEN_TODAY_SETTLE_SAMPLES];
 static unsigned s_win_len;
 static unsigned s_win_head;
@@ -128,6 +129,7 @@ void eaten_today_reset(void)
 void eaten_today_invalidate(void)
 {
     s_ref_valid = false;
+    s_rise_samples = 0u;
     s_win_len = 0u;
     s_win_head = 0u;
 }
@@ -190,8 +192,18 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
     }
 
     if (level > s_ref_dg + EATEN_TODAY_SETTLE_BAND_DG) {
-        s_ref_dg = level;   /* food added or drift up: rebase, never counted */
-    } else if (s_ref_dg - level >= EATEN_TODAY_MIN_EATEN_DG) {
+        /* Never counted. Rebase only once the rise holds: a paw or a head
+         * resting on the bowl lifts the reading for a few seconds, and
+         * rebasing on it would count the return to the old level as eaten.
+         * Feeder dispenses rebase at once through eaten_today_invalidate(). */
+        if (++s_rise_samples >= EATEN_TODAY_RISE_CONFIRM_SAMPLES) {
+            s_ref_dg = level;
+            s_rise_samples = 0u;
+        }
+        return;
+    }
+    s_rise_samples = 0u;
+    if (s_ref_dg - level >= EATEN_TODAY_MIN_EATEN_DG) {
         s_total_dg += s_ref_dg - level;
         s_ref_dg = level;
         eaten_today_persist();
@@ -247,6 +259,7 @@ void eaten_today_test_reset(void)
     s_day = 0u;
     s_ref_dg = 0;
     s_ref_valid = false;
+    s_rise_samples = 0u;
     s_win_len = 0u;
     s_win_head = 0u;
 }

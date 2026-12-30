@@ -14,6 +14,11 @@
 #define EATEN_TODAY_SETTLE_SAMPLES  6u   /* [tune] window, 3 s at 500 ms */
 #define EATEN_TODAY_SETTLE_BAND_DG  10   /* [tune] max-min inside the window */
 #define EATEN_TODAY_MIN_EATEN_DG    30   /* [tune] counted once 3 g below the reference */
+/* [tune] A settled rise without a dispense (the pet pressing or leaning on the
+ * bowl, a hand topping it up) becomes the new reference only after it holds
+ * this many settled samples (500 ms each, 60 s). A shorter rise is ignored, so
+ * the drop back to the old level is not counted as eaten. */
+#define EATEN_TODAY_RISE_CONFIRM_SAMPLES 120u
 
 /* Restore from NVDM. day_key = local YYYYMMDD, 0 when the clock is unknown. */
 void eaten_today_init(uint32_t day_key);

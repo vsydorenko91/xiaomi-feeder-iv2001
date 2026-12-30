@@ -21,12 +21,14 @@ static time_sync_state_t s_state;
 static bool s_wifi_ready;
 static uint32_t s_last_success_ms;
 static uint32_t s_next_retry_ms;
+static bool s_ever_synced;
 
 static void time_sync_on_success(int64_t epoch, uint32_t now_ms)
 {
     (void)epoch;
 
     s_state = TIME_SYNC_STATE_SYNCED;
+    s_ever_synced = true;
     s_last_success_ms = now_ms;
     s_next_retry_ms = 0;
     mqtt_config_publish_snapshot();
@@ -45,7 +47,7 @@ static void time_sync_on_finish(bool ok, int64_t epoch, uint32_t now_ms)
 {
     if (ok) {
         time_sync_on_success(epoch, now_ms);
-    } else if (s_last_success_ms != 0u) {
+    } else if (s_ever_synced) {
         s_state = TIME_SYNC_STATE_SYNCED;
     } else {
         s_state = TIME_SYNC_STATE_UNKNOWN;
@@ -73,6 +75,7 @@ static bool time_sync_start(void)
 
 void time_sync_init(void)
 {
+    s_ever_synced = false;
     const time_port_t *tp = time_port_get();
 
     s_state = TIME_SYNC_STATE_UNKNOWN;
@@ -117,7 +120,7 @@ void time_sync_poll(uint32_t now_ms)
     }
 
     if (s_state == TIME_SYNC_STATE_SYNCED &&
-        s_last_success_ms != 0u &&
+        s_ever_synced &&
         (now_ms - s_last_success_ms) >= TIME_SYNC_RESYNC_MS) {
         (void)time_sync_start();
         return;
@@ -151,7 +154,12 @@ time_sync_request_result_t time_sync_request_now(void)
 
 bool time_sync_is_valid(void)
 {
-    return s_state == TIME_SYNC_STATE_SYNCED;
+    /* A periodic or reconnect resync keeps the clock that is already set:
+     * dropping validity for the second or two the NTP round trip takes made
+     * every day-keyed value (dispensed today, daily limit, eaten today) read
+     * as day 0 and published zeros. */
+    return s_state == TIME_SYNC_STATE_SYNCED ||
+           (s_state == TIME_SYNC_STATE_SYNCING && s_ever_synced);
 }
 
 bool time_sync_get_utc_epoch(int64_t *epoch_out)
@@ -167,6 +175,7 @@ bool time_sync_get_utc_epoch(int64_t *epoch_out)
 
 void time_sync_test_reset(void)
 {
+    s_ever_synced = false;
     s_state = TIME_SYNC_STATE_UNKNOWN;
     s_wifi_ready = false;
     s_last_success_ms = 0;
