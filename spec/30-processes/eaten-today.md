@@ -85,3 +85,7 @@ the count without replaying an event.
 - Today's total can not exceed the food available: the bowl level when tracking
   started (or at midnight), plus grams dispensed today (feed history), plus
   confirmed hand top-ups, plus `[tune]` 3 g slack.
+- **Tilt/lift undo (4.0-rc8).** A counted drop is taken back when the reading
+  settles back to the level before it within `[tune]` 180 settled samples
+  (90 s): the feeder or bowl was tilted or lifted. Eating never brings the
+  weight back.

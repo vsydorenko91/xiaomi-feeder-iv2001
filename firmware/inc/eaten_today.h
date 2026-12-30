@@ -21,6 +21,10 @@
 #define EATEN_TODAY_RISE_CONFIRM_SAMPLES 120u
 /* [tune] Extra room in the "can not eat more than was available" cap. */
 #define EATEN_TODAY_CAP_SLACK_DG    30
+/* [tune] A counted drop that is undone — the reading settles back up to the
+ * old level within this many settled samples (500 ms each, 90 s) — was the
+ * feeder or the bowl being tilted or lifted, not eating: it is taken back. */
+#define EATEN_TODAY_UNDO_SAMPLES    180u
 
 /* Restore from NVDM. day_key = local YYYYMMDD, 0 when the clock is unknown. */
 void eaten_today_init(uint32_t day_key);

@@ -27,6 +27,10 @@ static void meals_reset(void)
 static weight_dg_t s_ref_dg;
 static bool s_ref_valid;
 static unsigned s_rise_samples;
+/* Last counted drop, for the tilt/lift undo. */
+static weight_dg_t s_undo_ref_dg;
+static weight_dg_t s_undo_dg;
+static unsigned s_undo_left;
 /* Sanity cap: today's eaten total can not exceed what was available — the
  * bowl level when tracking started, plus feeder dispenses, plus food added
  * by hand (confirmed rises). RAM only; re-anchored after a boot. */
@@ -176,6 +180,7 @@ void eaten_today_reset(void)
 void eaten_today_invalidate(void)
 {
     s_ref_valid = false;
+    s_undo_left = 0u;
     s_rise_samples = 0u;
     s_win_len = 0u;
     s_win_head = 0u;
@@ -241,6 +246,21 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
         return;
     }
 
+    if (s_undo_left > 0u) {
+        s_undo_left--;
+        if (level >= s_undo_ref_dg - EATEN_TODAY_SETTLE_BAND_DG) {
+            /* Back to where it was before the "meal": tilt or lift, not eating. */
+            s_total_dg = s_total_dg > s_undo_dg ? s_total_dg - s_undo_dg : 0;
+            if (s_seen_dg > s_total_dg) {
+                s_seen_dg = s_total_dg;
+            }
+            s_ref_dg = level;
+            s_undo_left = 0u;
+            s_rise_samples = 0u;
+            eaten_today_persist();
+            return;
+        }
+    }
     if (level > s_ref_dg + EATEN_TODAY_SETTLE_BAND_DG) {
         /* Never counted. Rebase only once the rise holds: a paw or a head
          * resting on the bowl lifts the reading for a few seconds, and
@@ -260,6 +280,14 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
 
         if (delta > room) {
             delta = room > 0 ? room : 0;
+        }
+        if (delta > 0) {
+            if (s_undo_left == 0u) {
+                s_undo_ref_dg = s_ref_dg;      /* level before this drop */
+                s_undo_dg = 0;
+            }
+            s_undo_dg += (weight_dg_t)delta;
+            s_undo_left = EATEN_TODAY_UNDO_SAMPLES;
         }
         s_total_dg += (weight_dg_t)delta;
         s_ref_dg = level;
@@ -319,6 +347,7 @@ void eaten_today_test_reset(void)
     s_ref_dg = 0;
     s_ref_valid = false;
     s_rise_samples = 0u;
+    s_undo_left = 0u;
     eaten_today_cap_reset();
     s_cap_day = 0u;
     s_win_len = 0u;

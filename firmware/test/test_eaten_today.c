@@ -278,3 +278,22 @@ void test_eaten_today_hand_top_up_raises_the_cap(void)
     feed(0, 8u, DAY1);                                        /* all eaten */
     TEST_ASSERT_EQUAL_INT32(200, eaten_today_total_dg());
 }
+
+void test_eaten_today_tilt_drop_and_return_is_taken_back(void)
+{
+    setup();
+    feed(300, 8u, DAY1);
+    feed(260, 20u, DAY1);  /* feeder tilted: reads 4 g less for 10 s */
+    TEST_ASSERT_EQUAL_INT32(40, eaten_today_total_dg());
+    feed(300, 8u, DAY1);   /* set down again */
+    TEST_ASSERT_EQUAL_INT32(0, eaten_today_total_dg());
+}
+
+void test_eaten_today_real_meal_is_kept_after_undo_window(void)
+{
+    setup();
+    feed(300, 8u, DAY1);
+    feed(250, EATEN_TODAY_UNDO_SAMPLES + 8u, DAY1);   /* ate 5 g, stays */
+    feed(300, 8u, DAY1);   /* later rise (paw/top-up) does not undo the meal */
+    TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
+}
