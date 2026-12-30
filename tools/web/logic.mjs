@@ -12,9 +12,10 @@ const SLOT_TONE = {
     skipped: 'muted',
     skipped_full: 'muted',
     skipped_limit: 'warn',
+    skipped_no_bowl: 'bad',
     failed: 'bad',
 };
-const SKIP_HIDE = new Set(['dispensed', 'failed', 'skipped_full', 'skipped_limit', 'dispensing', 'skipped']);
+const SKIP_HIDE = new Set(['dispensed', 'failed', 'skipped_full', 'skipped_limit', 'skipped_no_bowl', 'dispensing', 'skipped']);
 
 export function indicesToMask(indices) {
     let mask = 0;
@@ -432,7 +433,7 @@ export const FR = {
     'Skip today': 'Sauter aujourd’hui', 'Unskip today': 'Ne plus sauter', 'Weighing…': 'Pesée…',
     Mon: 'Lun', Tue: 'Mar', Wed: 'Mer', Thu: 'Jeu', Fri: 'Ven', Sat: 'Sam', Sun: 'Dim',
     pending: 'à venir', 'to be skipped': 'sera sauté', skipped: 'sauté', 'skipped full': 'sauté (gamelle pleine)',
-    'skipped limit': 'sauté (plafond)', dispensing: 'en cours', dispensed: 'servi', failed: 'échec',
+    'skipped limit': 'sauté (plafond)', 'skipped no bowl': 'sauté (pas de gamelle)', 'no bowl': 'pas de gamelle', dispensing: 'en cours', dispensed: 'servi', failed: 'échec',
     ok: 'ok', underfill: 'incomplet', stuck: 'bloqué', 'empty hopper': 'réservoir vide', aborted: 'annulé', limit: 'plafond',
     App: 'Appli', Button: 'Bouton', offline: 'hors ligne', 'bowl missing': 'gamelle absente',
     'jam not cleared after 3 tries': 'blocage non résolu après 3 essais', 'took too long': 'trop long',
@@ -626,6 +627,8 @@ export const RU = {
     "skipped": "пропущено",
     "skipped full": "миска полна",
     "skipped limit": "достигнут лимит",
+    "skipped no bowl": "нет миски",
+    "no bowl": "нет миски",
     "dispensing": "идёт выдача",
     "dispensed": "выдано",
     "failed": "ошибка",

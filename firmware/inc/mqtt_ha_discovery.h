@@ -97,6 +97,8 @@ int mqtt_ha_format_hopper_ir_config(char *buf, size_t len, const char *device_id
 
 int mqtt_ha_format_ota_state_config(char *buf, size_t len, const char *device_id);
 int mqtt_ha_format_firmware_bank_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_firmware_update_config(char *buf, size_t len, const char *device_id);
+int mqtt_ha_format_console_config(char *buf, size_t len, const char *device_id);
 
 /* Number of entities in the discovery table. */
 unsigned mqtt_ha_discovery_entity_count(void);

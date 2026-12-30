@@ -6,10 +6,12 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 
 #include "config_keys.h"
 #include "config_port.h"
 #include "time_local.h"
+#include "feed_history.h"
 
 static weight_dg_t s_total_dg;
 static uint32_t s_day;
@@ -25,9 +27,19 @@ static void meals_reset(void)
 static weight_dg_t s_ref_dg;
 static bool s_ref_valid;
 static unsigned s_rise_samples;
+/* Sanity cap: today's eaten total can not exceed what was available — the
+ * bowl level when tracking started, plus feeder dispenses, plus food added
+ * by hand (confirmed rises). RAM only; re-anchored after a boot. */
+static bool s_cap_valid;
+static int32_t s_cap_base_dg;
+static uint32_t s_cap_disp_base_g;
+static int32_t s_cap_added_dg;
+static uint32_t s_cap_day;
 static weight_dg_t s_win[EATEN_TODAY_SETTLE_SAMPLES];
 static unsigned s_win_len;
 static unsigned s_win_head;
+
+static void eaten_today_cap_reset(void);
 
 static void eaten_today_persist(void)
 {
@@ -102,6 +114,36 @@ void eaten_today_init(uint32_t day_key)
     (void)eaten_today_read_u32("meals", &s_meals);
 }
 
+static void eaten_today_cap_reset(void)
+{
+    s_cap_valid = false;
+    s_cap_added_dg = 0;
+}
+
+static void eaten_today_cap_anchor(weight_dg_t level)
+{
+    s_cap_valid = true;
+    s_cap_base_dg = (int32_t)level + (int32_t)s_total_dg;
+    s_cap_day = s_day;
+    s_cap_disp_base_g = feed_history_grams_on_day(s_day);
+    s_cap_added_dg = 0;
+}
+
+/* How much more may still count as eaten today. */
+static int32_t eaten_today_cap_room(void)
+{
+    uint32_t disp_g;
+    int32_t avail;
+
+    if (!s_cap_valid || s_cap_day != s_day) {
+        return INT32_MAX;
+    }
+    disp_g = feed_history_grams_on_day(s_day);
+    avail = s_cap_base_dg + s_cap_added_dg + EATEN_TODAY_CAP_SLACK_DG +
+            (int32_t)WEIGHT_G_TO_DG(disp_g > s_cap_disp_base_g ? disp_g - s_cap_disp_base_g : 0u);
+    return avail - (int32_t)s_total_dg;
+}
+
 static void eaten_today_rollover(uint32_t day_key)
 {
     if (day_key == 0u) {
@@ -114,6 +156,10 @@ static void eaten_today_rollover(uint32_t day_key)
         s_day = day_key;
         s_total_dg = 0;
         meals_reset();
+        eaten_today_cap_reset();
+        if (s_ref_valid) {
+            eaten_today_cap_anchor(s_ref_dg);
+        }
         eaten_today_persist();
     }
 }
@@ -122,6 +168,7 @@ void eaten_today_reset(void)
 {
     s_total_dg = 0;
     meals_reset();
+    eaten_today_cap_reset();
     eaten_today_invalidate();
     eaten_today_persist();
 }
@@ -188,6 +235,9 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
     if (!s_ref_valid) {
         s_ref_dg = level;
         s_ref_valid = true;
+        if (!s_cap_valid || s_cap_day != s_day) {
+            eaten_today_cap_anchor(level);
+        }
         return;
     }
 
@@ -197,6 +247,7 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
          * rebasing on it would count the return to the old level as eaten.
          * Feeder dispenses rebase at once through eaten_today_invalidate(). */
         if (++s_rise_samples >= EATEN_TODAY_RISE_CONFIRM_SAMPLES) {
+            s_cap_added_dg += (int32_t)(level - s_ref_dg);   /* topped up by hand */
             s_ref_dg = level;
             s_rise_samples = 0u;
         }
@@ -204,9 +255,17 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
     }
     s_rise_samples = 0u;
     if (s_ref_dg - level >= EATEN_TODAY_MIN_EATEN_DG) {
-        s_total_dg += s_ref_dg - level;
+        int32_t delta = (int32_t)(s_ref_dg - level);
+        int32_t room = eaten_today_cap_room();
+
+        if (delta > room) {
+            delta = room > 0 ? room : 0;
+        }
+        s_total_dg += (weight_dg_t)delta;
         s_ref_dg = level;
-        eaten_today_persist();
+        if (delta > 0) {
+            eaten_today_persist();
+        }
     }
 }
 
@@ -260,6 +319,8 @@ void eaten_today_test_reset(void)
     s_ref_dg = 0;
     s_ref_valid = false;
     s_rise_samples = 0u;
+    eaten_today_cap_reset();
+    s_cap_day = 0u;
     s_win_len = 0u;
     s_win_head = 0u;
 }

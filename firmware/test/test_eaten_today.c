@@ -1,9 +1,11 @@
+#include <stdio.h>
 /* Tests: spec/30-processes/eaten-today.md */
 
 #include "unity.h"
 
 #include "config_keys.h"
 #include "eaten_today.h"
+#include "feed_history.h"
 #include "fake_config_port.h"
 
 #define DAY1 20261105u
@@ -12,6 +14,7 @@
 static void setup(void)
 {
     fake_config_port_reset();
+    feed_history_test_reset();
     eaten_today_test_reset();
     eaten_today_init(DAY1);
 }
@@ -253,4 +256,25 @@ void test_eaten_today_rise_rebases_after_confirm_window(void)
     feed(500, EATEN_TODAY_RISE_CONFIRM_SAMPLES + 8u, DAY1);
     feed(450, 8u, DAY1);   /* confirmed level 50 g, ate 5 g */
     TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
+}
+
+void test_eaten_today_capped_by_food_available(void)
+{
+    setup();
+    feed(100, 8u, DAY1);   /* 10 g in the bowl, nothing dispensed */
+    feed(60, 8u, DAY1);    /* ate 4 g */
+    feed(0, 8u, DAY1);     /* ate the remaining 6 g */
+    TEST_ASSERT_EQUAL_INT32(100, eaten_today_total_dg());
+    /* scale drifts below zero / a paw lifts the bowl: no food left to eat */
+    feed(-60, 8u, DAY1);
+    TEST_ASSERT_TRUE(eaten_today_total_dg() <= 100 + EATEN_TODAY_CAP_SLACK_DG);
+}
+
+void test_eaten_today_hand_top_up_raises_the_cap(void)
+{
+    setup();
+    feed(0, 8u, DAY1);
+    feed(200, EATEN_TODAY_RISE_CONFIRM_SAMPLES + 8u, DAY1);   /* 20 g added by hand */
+    feed(0, 8u, DAY1);                                        /* all eaten */
+    TEST_ASSERT_EQUAL_INT32(200, eaten_today_total_dg());
 }

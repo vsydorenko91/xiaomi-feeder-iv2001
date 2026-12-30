@@ -7,6 +7,7 @@
 #include "feed_bowl.h"
 #include "feed_config.h"
 #include "weight_units.h"
+#include "weigh_product.h"
 
 void test_feed_overfill_disabled_never_skips(void)
 {
@@ -72,4 +73,39 @@ void test_feed_bowl_known_g_returns_display_grams(void)
 
     TEST_ASSERT_TRUE(feed_bowl_known_g(1000u, &grams));
     TEST_ASSERT_EQUAL_UINT16(42u, grams);
+}
+
+void test_feed_schedule_held_while_bowl_missing_and_given_when_back(void)
+{
+    fake_weight_port_reset();
+    fake_weight_port_set_cal_status(WEIGHT_CAL_SUCCESS);
+    app_test_reset();
+    app_test_finish_weight_boot();
+    feed_bowl_test_reset();
+    app_bowl_dg_notify_read(-WEIGHT_G_TO_DG(WEIGH_BOWL_MASS_G), true, 1000u);   /* bowl off */
+
+    TEST_ASSERT_TRUE(feed_bowl_missing(1000u));
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_NO_BOWL, feed_schedule_fire(8u, 1000u));
+    TEST_ASSERT_TRUE(feed_bowl_pending());
+
+    feed_bowl_pending_poll(2000u);                                             /* still off */
+    TEST_ASSERT_TRUE(feed_bowl_pending());
+
+    app_bowl_dg_notify_read(WEIGHT_G_TO_DG(2), true, 3000u);                   /* bowl back */
+    feed_bowl_pending_poll(3000u);
+    TEST_ASSERT_FALSE(feed_bowl_pending());
+}
+
+void test_feed_schedule_held_feed_dropped_after_retry_window(void)
+{
+    fake_weight_port_reset();
+    fake_weight_port_set_cal_status(WEIGHT_CAL_SUCCESS);
+    app_test_reset();
+    app_test_finish_weight_boot();
+    feed_bowl_test_reset();
+    app_bowl_dg_notify_read(-WEIGHT_G_TO_DG(WEIGH_BOWL_MASS_G), true, 1000u);
+
+    TEST_ASSERT_EQUAL(SCHEDULE_FIRE_SKIPPED_NO_BOWL, feed_schedule_fire(8u, 1000u));
+    feed_bowl_pending_poll(1000u + FEED_BOWL_RETRY_MS);
+    TEST_ASSERT_FALSE(feed_bowl_pending());
 }

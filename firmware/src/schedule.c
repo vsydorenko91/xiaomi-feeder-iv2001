@@ -19,6 +19,11 @@ typedef struct {
     schedule_slot_runtime_t rt;
 } schedule_entry_t;
 
+static schedule_history_fn s_history_fn;
+static bool s_blind_tracking;
+static bool s_blind_active;
+static uint32_t s_blind_since_ms;
+static uint32_t s_blind_last_ms;
 static schedule_entry_t s_slots[SCHEDULE_MAX_SLOTS];
 static size_t s_slot_count;
 static bool s_global_enabled = true;
@@ -361,8 +366,17 @@ static void schedule_mark_missed_before(uint16_t now_min, uint8_t wday_mon0)
             entry->rt.state != SCHEDULE_STATE_DISPENSED &&
             entry->rt.state != SCHEDULE_STATE_FAILED &&
             entry->rt.state != SCHEDULE_STATE_SKIPPED_FULL &&
-            entry->rt.state != SCHEDULE_STATE_SKIPPED_LIMIT) {
-            entry->rt.state = SCHEDULE_STATE_SKIPPED;
+            entry->rt.state != SCHEDULE_STATE_SKIPPED_LIMIT &&
+            entry->rt.state != SCHEDULE_STATE_SKIPPED_NO_BOWL) {
+            schedule_state_t past = (s_history_fn != NULL)
+                                        ? s_history_fn(entry->cfg.hour, entry->cfg.min)
+                                        : SCHEDULE_STATE_PENDING;
+
+            /* After a reboot the slot may well have fed: say what happened. */
+            entry->rt.state = (past != SCHEDULE_STATE_PENDING) ? past : SCHEDULE_STATE_SKIPPED;
+            if (past != SCHEDULE_STATE_PENDING) {
+                entry->rt.fired_today = true;
+            }
         }
     }
 }
@@ -411,6 +425,10 @@ static void schedule_try_fire_current(const time_local_t *now)
             entry->rt.fired_today = true;
             entry->rt.state = SCHEDULE_STATE_SKIPPED_LIMIT;
             schedule_notify_changed();
+        } else if (result == SCHEDULE_FIRE_SKIPPED_NO_BOWL) {
+            entry->rt.fired_today = true;
+            entry->rt.state = SCHEDULE_STATE_SKIPPED_NO_BOWL;
+            schedule_notify_changed();
         }
     }
 }
@@ -432,6 +450,8 @@ const char *schedule_state_wire(schedule_state_t state)
         return "dispensed";
     case SCHEDULE_STATE_FAILED:
         return "failed";
+    case SCHEDULE_STATE_SKIPPED_NO_BOWL:
+        return "skipped_no_bowl";
     case SCHEDULE_STATE_PENDING:
     default:
         return "pending";
@@ -448,6 +468,56 @@ void schedule_init(void)
 void schedule_set_changed_fn(schedule_changed_fn fn)
 {
     s_changed_fn = fn;
+}
+
+void schedule_set_history_fn(schedule_history_fn fn)
+{
+    s_history_fn = fn;
+}
+
+bool schedule_blind_active(void)
+{
+    return s_blind_active;
+}
+
+/* No clock at all (RTC lost, no NTP, no Home Assistant): after a grace period,
+ * feed the average slot amount at the average slot interval so the pet is not
+ * left without food. The daily limit still applies (day 0). */
+static void schedule_blind_poll(uint32_t now_ms)
+{
+    size_t i;
+    unsigned n = 0u;
+    unsigned grams = 0u;
+    uint32_t interval_ms;
+
+    if (!s_blind_tracking) {
+        s_blind_tracking = true;
+        s_blind_since_ms = now_ms;
+        return;
+    }
+    if (!s_global_enabled || s_fire_fn == NULL ||
+        (uint32_t)(now_ms - s_blind_since_ms) < SCHEDULE_BLIND_GRACE_MS) {
+        return;
+    }
+    for (i = 0; i < s_slot_count; i++) {
+        if (s_slots[i].cfg.enabled) {
+            n++;
+            grams += s_slots[i].cfg.g;
+        }
+    }
+    if (n == 0u) {
+        return;
+    }
+    interval_ms = (24u * 60u * 60u * 1000u) / n;
+    if (!s_blind_active || (uint32_t)(now_ms - s_blind_last_ms) >= interval_ms) {
+        if (!s_blind_active) {
+            app_log_warn("schedule", "no clock for 12 h: feeding every %lu min",
+                         (unsigned long)(interval_ms / 60000u));
+        }
+        s_blind_active = true;
+        s_blind_last_ms = now_ms;
+        (void)s_fire_fn(0xFFu, 0xFFu, (uint8_t)((grams + n / 2u) / n));
+    }
 }
 
 void schedule_set_fire_fn(schedule_fire_fn fn)
@@ -690,11 +760,12 @@ void schedule_poll(uint32_t now_ms)
     bool minute_changed;
     size_t i;
 
-    (void)now_ms;
-
     if (!time_sync_is_valid() || !time_local_now(&now)) {
+        schedule_blind_poll(now_ms);
         return;
     }
+    s_blind_tracking = false;
+    s_blind_active = false;
 
     now_min = schedule_minutes(now.hour, now.min);
 
@@ -989,4 +1060,9 @@ void schedule_test_reset(void)
     s_poll_clock_valid = false;
     s_changed_fn = NULL;
     s_fire_fn = NULL;
+    s_history_fn = NULL;
+    s_blind_tracking = false;
+    s_blind_active = false;
+    s_blind_since_ms = 0u;
+    s_blind_last_ms = 0u;
 }

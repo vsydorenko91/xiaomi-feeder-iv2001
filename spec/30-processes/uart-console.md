@@ -1313,3 +1313,11 @@ an empty store, not that every group must have existed beforehand.
 |---------|---------------|
 | Success | `factory reset — rebooting` then reboot |
 | NVDM erase failure | `factory reset failed` |
+
+
+## Remote console gate (4.0-rc7)
+
+The telnet console on port 2323 accepts sessions only while the Home Assistant
+switch *Remote console* is on (`cmd/console` `ON`/`OFF`, retained state
+`.../console`). It is off after every boot and turns itself off after
+`[tune]` 1 h. The web admin password, when set, is still asked on connect.

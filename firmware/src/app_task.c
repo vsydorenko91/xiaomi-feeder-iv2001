@@ -4,6 +4,11 @@
 
 #include <string.h>
 
+#include <string.h>
+#include "eaten_today.h"
+#include "feed_history.h"
+#include "time_local.h"
+#include "tz_rule.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "timers.h"
@@ -74,6 +79,40 @@ static schedule_fire_result_t app_schedule_fire(uint8_t hour, uint8_t min, uint8
     (void)min;
 
     return feed_schedule_fire(g, now_ms);
+}
+
+/* Today's history for a slot that passed before this boot (schedule.h). */
+static schedule_state_t app_schedule_history(uint8_t hour, uint8_t min)
+{
+    uint32_t today = eaten_today_day_key_now();
+    unsigned slot = (unsigned)hour * 60u + min;
+    size_t i;
+    feed_record_t r;
+
+    for (i = 0u; feed_history_get(i, &r); i++) {
+        time_local_t lt;
+        unsigned at;
+
+        if (r.src != 's' || r.day != today || r.t == 0u ||
+            !time_local_from_utc((int64_t)r.t,
+                                 tz_rule_effective_offset_min(tz_rule_get(), (int64_t)r.t), &lt)) {
+            continue;
+        }
+        at = (unsigned)lt.hour * 60u + lt.min;
+        if (at < slot || at > slot + 10u) {
+            continue;
+        }
+        if (strcmp(r.res, "limit") == 0) {
+            return SCHEDULE_STATE_SKIPPED_LIMIT;
+        }
+        if (strcmp(r.res, "no_bowl") == 0) {
+            return SCHEDULE_STATE_SKIPPED_NO_BOWL;
+        }
+        return (strcmp(r.res, "ok") == 0 || strcmp(r.res, "underfill") == 0)
+                   ? SCHEDULE_STATE_DISPENSED
+                   : SCHEDULE_STATE_FAILED;
+    }
+    return SCHEDULE_STATE_PENDING;
 }
 
 static schedule_fire_result_t app_schedule_precheck(void)
@@ -151,6 +190,7 @@ void app_start(void)
     schedule_set_changed_fn(mqtt_schedule_request_publish);
     schedule_set_fire_fn(app_schedule_fire);
     schedule_set_precheck_fn(app_schedule_precheck);
+    schedule_set_history_fn(app_schedule_history);
 
     if (s_app_task == NULL) {
         if (xTaskCreate(app_task_fn,

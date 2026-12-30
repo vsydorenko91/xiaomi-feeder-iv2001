@@ -66,6 +66,9 @@ HOST_SRCS :=              ../src/app_log.c \
              ../src/task_watch.c \
              ../src/app_health.c \
              ../src/mqtt_power.c \
+             ../src/mqtt_time.c \
+             ../src/remote_cli_gate.c \
+             ../src/mqtt_device_status.c \
              ../src/display_settings.c \
              ../src/mqtt_backoff.c \
              ../src/mqtt_topics.c \

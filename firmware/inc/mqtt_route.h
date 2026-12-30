@@ -31,6 +31,8 @@ typedef enum {
     MQTT_ROUTE_CMD_PROBLEM_CLEAR,
     MQTT_ROUTE_CMD_FEED_LIMIT,
     MQTT_ROUTE_CMD_OTA,
+    MQTT_ROUTE_CMD_TIME,
+    MQTT_ROUTE_CMD_CONSOLE,
 } mqtt_route_kind_t;
 
 mqtt_route_kind_t mqtt_route_classify(const char *topic, const char *device_id);

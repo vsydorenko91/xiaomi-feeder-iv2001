@@ -60,11 +60,18 @@ static port_err_t fake_time_poll_sync(bool *done_out, bool *ok_out, int64_t *epo
     return PORT_OK;
 }
 
+static port_err_t fake_time_set_utc_epoch(int64_t epoch)
+{
+    s_epoch = epoch;
+    return PORT_OK;
+}
+
 static const time_port_t s_fake_time_port = {
     .init = fake_time_init,
     .get_utc_epoch = fake_time_get_utc_epoch,
     .request_sync = fake_time_request_sync,
     .poll_sync = fake_time_poll_sync,
+    .set_utc_epoch = fake_time_set_utc_epoch,
 };
 
 const time_port_t *time_port_get(void)

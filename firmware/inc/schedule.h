@@ -22,6 +22,7 @@ typedef enum {
     SCHEDULE_STATE_DISPENSING,
     SCHEDULE_STATE_DISPENSED,
     SCHEDULE_STATE_FAILED,
+    SCHEDULE_STATE_SKIPPED_NO_BOWL,
 } schedule_state_t;
 
 typedef struct {
@@ -54,6 +55,7 @@ typedef enum {
     SCHEDULE_FIRE_REJECTED,
     SCHEDULE_FIRE_SKIPPED_FULL,
     SCHEDULE_FIRE_SKIPPED_LIMIT,
+    SCHEDULE_FIRE_SKIPPED_NO_BOWL,
 } schedule_fire_result_t;
 
 typedef schedule_fire_result_t (*schedule_fire_fn)(uint8_t hour,
@@ -105,6 +107,15 @@ typedef enum {
 /* Side-effect-free check before a requested meal: OK, SKIPPED_LIMIT or SKIPPED_FULL. */
 typedef schedule_fire_result_t (*schedule_precheck_fn)(void);
 void schedule_set_precheck_fn(schedule_precheck_fn fn);
+
+/* What today's feed history says about a slot that already passed (after a
+ * reboot): DISPENSED, SKIPPED_LIMIT, FAILED, or PENDING when nothing matches. */
+typedef schedule_state_t (*schedule_history_fn)(uint8_t hour, uint8_t min);
+void schedule_set_history_fn(schedule_history_fn fn);
+
+/* No valid clock for this long: feed by interval instead of by time of day. */
+#define SCHEDULE_BLIND_GRACE_MS  (12u * 60u * 60u * 1000u)   /* [tune] */
+bool schedule_blind_active(void);
 schedule_feed_next_t schedule_feed_next(void);
 const char *schedule_feed_next_reason(schedule_feed_next_t r);
 void schedule_on_dispense_complete(const schedule_dispense_result_t *result);

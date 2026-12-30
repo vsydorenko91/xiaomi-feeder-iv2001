@@ -85,6 +85,8 @@ void dispense_progress_poll(void);
 bool dispense_is_active(void);
 /* Daily limit refusal outside a job start (schedule fire): history only. */
 void dispense_record_refused(dispense_source_t src, uint16_t want_g);
+/* A scheduled feed not given (e.g. "no_bowl"): history only. */
+void dispense_record_skipped(dispense_source_t src, uint16_t want_g, const char *res);
 void dispense_start_from_request(const app_dispense_request_t *req);
 bool dispense_on_burst_done(void);
 bool dispense_on_motor_fault(void);

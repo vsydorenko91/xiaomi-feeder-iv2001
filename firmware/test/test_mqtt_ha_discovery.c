@@ -327,10 +327,10 @@ void test_mqtt_ha_discovery_pump_resumes_after_drain_and_publishes_all(void)
     mqtt = fake_mqtt_port_state();
     TEST_ASSERT_EQUAL_UINT(mqtt_ha_discovery_entity_count(), mqtt->publish_calls);
     TEST_ASSERT_EQUAL_UINT(0, mqtt_ha_discovery_remaining());
-    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/petfeeder_ddeeff/firmware_bank/config",
+    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/petfeeder_ddeeff/wifi_drops/config",
                              mqtt->last_publish_topic);
     TEST_ASSERT_TRUE(mqtt->last_publish_retain);
-    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "\"name\":\"Firmware bank\""));
+    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "\"name\":\"Wi-Fi reconnects\""));
     TEST_ASSERT_FALSE(mqtt_ha_discovery_pump());
 }
 
@@ -583,4 +583,21 @@ void test_mqtt_ha_format_feed_next_button(void)
     TEST_ASSERT_GREATER_THAN(0, mqtt_ha_format_feed_next_config(buf, sizeof(buf), TEST_DEVICE_ID));
     assert_common(buf, "feed_next");
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"command_topic\":\"petfeeder/ddeeff/cmd/schedule/feed_next\""));
+}
+
+void test_mqtt_ha_format_firmware_update_entity(void)
+{
+    char buf[MQTT_OUTBOX_MAX_PAYLOAD];
+
+    TEST_ASSERT_GREATER_THAN(0, mqtt_ha_format_firmware_update_config(buf, sizeof(buf), TEST_DEVICE_ID));
+    assert_common(buf, "firmware_update");
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"state_topic\":\"petfeeder/ddeeff/ota/status\""));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"command_topic\":\"petfeeder/ddeeff/cmd/ota\""));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"latest_version_topic\":\"petfeeder/ddeeff/ota/latest\""));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "installed_version"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"device_class\":\"firmware\""));
+
+    TEST_ASSERT_GREATER_THAN(0, mqtt_ha_format_console_config(buf, sizeof(buf), TEST_DEVICE_ID));
+    assert_common(buf, "console");
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"command_topic\":\"petfeeder/ddeeff/cmd/console\""));
 }

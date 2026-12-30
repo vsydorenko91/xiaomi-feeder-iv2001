@@ -108,6 +108,12 @@ mqtt_route_kind_t mqtt_route_classify(const char *topic, const char *device_id)
     if (topic_matches_cmd(topic, device_id, "ota_base")) {
         return MQTT_ROUTE_CMD_OTA_BASE;
     }
+    if (topic_matches_cmd(topic, device_id, "time")) {
+        return MQTT_ROUTE_CMD_TIME;
+    }
+    if (topic_matches_cmd(topic, device_id, "console")) {
+        return MQTT_ROUTE_CMD_CONSOLE;
+    }
     if (topic_matches_cmd(topic, device_id, "ota")) {
         return MQTT_ROUTE_CMD_OTA;
     }
@@ -162,6 +168,10 @@ const char *mqtt_route_label(mqtt_route_kind_t route)
         return "feed_limit";
     case MQTT_ROUTE_CMD_POWER:
         return "power";
+    case MQTT_ROUTE_CMD_TIME:
+        return "time";
+    case MQTT_ROUTE_CMD_CONSOLE:
+        return "console";
     case MQTT_ROUTE_CMD_OTA_BASE:
         return "ota_base";
     case MQTT_ROUTE_CMD_OTA:

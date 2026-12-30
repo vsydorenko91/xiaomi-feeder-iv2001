@@ -19,6 +19,8 @@
  * this many settled samples (500 ms each, 60 s). A shorter rise is ignored, so
  * the drop back to the old level is not counted as eaten. */
 #define EATEN_TODAY_RISE_CONFIRM_SAMPLES 120u
+/* [tune] Extra room in the "can not eat more than was available" cap. */
+#define EATEN_TODAY_CAP_SLACK_DG    30
 
 /* Restore from NVDM. day_key = local YYYYMMDD, 0 when the clock is unknown. */
 void eaten_today_init(uint32_t day_key);

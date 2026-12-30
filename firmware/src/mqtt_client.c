@@ -30,6 +30,8 @@
 #include "mqtt_eaten_today.h"
 #include "mqtt_dispense_amount.h"
 #include "mqtt_wifi_rssi.h"
+#include "remote_cli_gate.h"
+#include "mqtt_device_status.h"
 #include "mqtt_problem.h"
 #include "task_watch.h"
 #include "feeder_runtime.h"
@@ -404,6 +406,8 @@ static port_err_t mqtt_client_do_connect(void)
     mqtt_portion_set_device_id(s_device_id);
     mqtt_dispense_amount_set_device_id(s_device_id);
     mqtt_wifi_rssi_set_device_id(s_device_id);
+    remote_cli_gate_set_device_id(s_device_id);
+    mqtt_device_status_set_device_id(s_device_id);
     mqtt_problem_set_device_id(s_device_id);
     mqtt_feed_limit_set_device_id(s_device_id);
     mqtt_dispense_progress_set_device_id(s_device_id);
@@ -692,6 +696,8 @@ void mqtt_client_test_set_device_id(const char *device_id)
     mqtt_portion_set_device_id(s_device_id);
     mqtt_dispense_amount_set_device_id(s_device_id);
     mqtt_wifi_rssi_set_device_id(s_device_id);
+    remote_cli_gate_set_device_id(s_device_id);
+    mqtt_device_status_set_device_id(s_device_id);
     mqtt_problem_set_device_id(s_device_id);
     mqtt_feed_limit_set_device_id(s_device_id);
     mqtt_dispense_progress_set_device_id(s_device_id);

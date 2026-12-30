@@ -286,3 +286,18 @@ See [mqtt-protocol.md](mqtt-protocol.md) § Schedule for full topic table,
 | `.../cmd/schedule/skip` | command | `{"hour":H,"min":M,"skip":true}` |
 | `.../cmd/schedule/enable` | command | `{"enabled":true}` |
 | `.../cmd/schedule/today` | command | `{"enabled":true}` |
+
+
+## Bowl missing, reboot states and blind feeding (4.0-rc7)
+
+- **Bowl off the scale.** A scheduled feed with the bowl missing is not poured
+  onto the base: the slot becomes `skipped_no_bowl`, problem E3 is raised, a
+  history row `no_bowl` is written and the grams are held. When the bowl is back
+  within `[tune]` 3 h the held feed is given through the normal path (limit and
+  overfill apply); later it is dropped. Manual feeds still run on request.
+- **After a reboot** a slot that already passed takes its state from today's
+  feed history (`dispensed`, `skipped_limit`, `skipped_no_bowl`, `failed`)
+  instead of `skipped`.
+- **Blind feeding.** Without any valid clock for `[tune]` 12 h, the average
+  enabled-slot amount is fed every 24 h / enabled-slot count until a clock is
+  back.

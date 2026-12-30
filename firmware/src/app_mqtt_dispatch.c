@@ -2,6 +2,8 @@
  * MQTT command dispatch from app — spec/30-processes/app-event-loop.md
  */
 
+#include "remote_cli_gate.h"
+#include "mqtt_device_status.h"
 #include "app_log.h"
 #include "app_cmd_dispatch.h"
 #include "app_mqtt_dispatch.h"
@@ -74,6 +76,7 @@ void app_mqtt_on_connected(void)
     mqtt_problem_connect_snapshot();
     mqtt_feed_limit_connect_snapshot();
     mqtt_eaten_today_connect_snapshot();
+    remote_cli_gate_connect_snapshot();
     mqtt_hopper_ir_connect_snapshot(hopper_input_last_raw());
 }
 
@@ -99,6 +102,10 @@ void app_mqtt_dispatch(const char *topic,
                      (unsigned)len);
         ota_client_on_mqtt_message(topic, payload, len);
         break;
+    case MQTT_ROUTE_CMD_TIME:
+        (void)app_cmd_dispatch(route, payload, len, device_id);
+        break;
+    case MQTT_ROUTE_CMD_CONSOLE:
     case MQTT_ROUTE_CMD_DISPENSE:
     case MQTT_ROUTE_CMD_DISPENSE_CANCEL:
     case MQTT_ROUTE_CMD_CONFIG:

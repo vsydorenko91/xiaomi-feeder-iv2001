@@ -687,3 +687,54 @@ void test_schedule_feed_next_none_left_today(void)
     TEST_ASSERT_EQUAL(SCHEDULE_FEED_NEXT_NONE, schedule_feed_next());
     TEST_ASSERT_EQUAL_UINT(0u, s_fire_calls);
 }
+
+static schedule_state_t s_hist_state;
+
+static schedule_state_t test_schedule_history(uint8_t hour, uint8_t min)
+{
+    (void)min;
+    return hour < 8u ? s_hist_state : SCHEDULE_STATE_PENDING;
+}
+
+void test_schedule_reboot_shows_fed_slots_from_history(void)
+{
+    schedule_slot_config_t early = { .hour = 5, .min = 30, .days = 127, .g = 8, .enabled = true };
+    schedule_slot_config_t cfg;
+    schedule_slot_runtime_t rt;
+
+    setup_schedule_synced(SCHEDULE_TEST_EPOCH_THU_08_00_UTC);
+    TEST_ASSERT_TRUE(schedule_set_slot(&early));
+    schedule_init();                        /* reboot: slots reload from NVDM */
+    schedule_set_fire_fn(test_schedule_fire);
+    s_hist_state = SCHEDULE_STATE_DISPENSED;
+    schedule_set_history_fn(test_schedule_history);
+    schedule_poll(2000u);
+
+    TEST_ASSERT_TRUE(schedule_get_slot(0, &cfg, &rt));
+    TEST_ASSERT_EQUAL(SCHEDULE_STATE_DISPENSED, rt.state);
+    TEST_ASSERT_EQUAL_UINT(0u, s_fire_calls);
+}
+
+void test_schedule_blind_feeding_after_grace_without_clock(void)
+{
+    schedule_slot_config_t a = { .hour = 6, .min = 0, .days = 127, .g = 8, .enabled = true };
+    schedule_slot_config_t b = { .hour = 18, .min = 0, .days = 127, .g = 12, .enabled = true };
+
+    setup_schedule_synced(SCHEDULE_TEST_EPOCH_THU_00_00_UTC);
+    TEST_ASSERT_TRUE(schedule_set_slot(&a));
+    TEST_ASSERT_TRUE(schedule_set_slot(&b));
+    time_sync_test_reset();                 /* clock lost */
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+
+    schedule_poll(1000u);
+    schedule_poll(1000u + SCHEDULE_BLIND_GRACE_MS - 1u);
+    TEST_ASSERT_EQUAL_UINT(0u, s_fire_calls);
+    schedule_poll(1000u + SCHEDULE_BLIND_GRACE_MS);
+    TEST_ASSERT_EQUAL_UINT(1u, s_fire_calls);
+    TEST_ASSERT_EQUAL_UINT(10u, s_fire_g);
+    TEST_ASSERT_TRUE(schedule_blind_active());
+    schedule_poll(1000u + SCHEDULE_BLIND_GRACE_MS + 11u * 3600000u);
+    TEST_ASSERT_EQUAL_UINT(1u, s_fire_calls);
+    schedule_poll(1000u + SCHEDULE_BLIND_GRACE_MS + 12u * 3600000u);
+    TEST_ASSERT_EQUAL_UINT(2u, s_fire_calls);
+}

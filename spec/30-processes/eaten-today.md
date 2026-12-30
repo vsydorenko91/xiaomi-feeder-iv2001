@@ -75,3 +75,13 @@ the first and last detected drops, excluding the closing timeout.
 Publish the count on retained meals_today and the closing event on
 non-retained meal (event_type meal, grams, duration_s). A reboot restores
 the count without replaying an event.
+
+
+## Pressing on the bowl and the availability cap (4.0-rc6/rc7)
+
+- A settled rise without a dispense becomes the new reference only after it
+  holds `[tune]` 120 settled samples (60 s). A paw or head resting on the bowl
+  lifts the reading briefly; the drop back is not counted as eaten.
+- Today's total can not exceed the food available: the bowl level when tracking
+  started (or at midnight), plus grams dispensed today (feed history), plus
+  confirmed hand top-ups, plus `[tune]` 3 g slack.

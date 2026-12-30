@@ -1126,6 +1126,51 @@ MQTT_HA_GENERIC(mqtt_ha_format_firmware_bank_config,
     "Firmware bank", "firmware_bank", "ota/status", NULL,
     "\"value_template\":\"{{ value_json.bank }}\",\"entity_category\":\"diagnostic\"")
 
+/* Firmware update entity: installed version from this build, latest version
+ * from ota/latest (retained, published by Home Assistant from the GitHub
+ * release), install = cmd/ota {"install":true} (one-button install from the
+ * firmware folder URL). */
+int mqtt_ha_format_firmware_update_config(char *buf, size_t len, const char *device_id)
+{
+    char latest_topic[96];
+    char extra[640];
+
+    if (device_id == NULL || mqtt_topic_format(latest_topic, sizeof(latest_topic), device_id,
+                                               "ota/latest") != PORT_OK) {
+        return -1;
+    }
+    (void)snprintf(extra, sizeof(extra),
+                   "\"value_template\":\"{\\\"installed_version\\\":\\\"" FW_VERSION "\\\","
+                   "\\\"in_progress\\\":{{ (value_json.state in ['downloading','applying']) | tojson }},"
+                   "\\\"update_percentage\\\":{{ value_json.pct if value_json.state == 'downloading' else 'null' }}}\","
+                   "\"latest_version_topic\":\"%s\","
+                   "\"payload_install\":\"{\\\"install\\\":true}\","
+                   "\"device_class\":\"firmware\",\"entity_category\":\"config\","
+                   "\"release_url\":\"https://github.com/vsydorenko91/xiaomi-feeder-iv2001/releases\"",
+                   latest_topic);
+    {
+        mqtt_ha_generic_t spec = { "Firmware", "firmware_update", "ota/status", "cmd/ota",
+                                   extra, false };
+
+        return mqtt_ha_format_generic(buf, len, device_id, &spec);
+    }
+}
+
+MQTT_HA_GENERIC(mqtt_ha_format_console_config,
+    "Remote console", "console", "console", "cmd/console",
+    "\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"mdi:console-network\","
+    "\"entity_category\":\"config\"")
+
+MQTT_HA_GENERIC(mqtt_ha_format_time_source_config,
+    "Clock source", "time_source", "time_source", NULL,
+    "\"device_class\":\"enum\",\"options\":[\"ntp\",\"ha\",\"rtc\",\"none\"],"
+    "\"icon\":\"mdi:clock-check-outline\",\"entity_category\":\"diagnostic\"")
+
+MQTT_HA_GENERIC(mqtt_ha_format_wifi_drops_config,
+    "Wi-Fi reconnects", "wifi_drops", "health", NULL,
+    "\"value_template\":\"{{ value_json.mqtt_lost }}\",\"state_class\":\"total_increasing\","
+    "\"icon\":\"mdi:wifi-alert\",\"entity_category\":\"diagnostic\"", true)
+
 static const mqtt_ha_entity_t s_ha_entities[] = {
     {
         .component = "button",
@@ -1336,6 +1381,26 @@ static const mqtt_ha_entity_t s_ha_entities[] = {
         .component = "sensor",
         .object_id = "firmware_bank",
         .format_config = mqtt_ha_format_firmware_bank_config,
+    },
+    {
+        .component = "update",
+        .object_id = "firmware_update",
+        .format_config = mqtt_ha_format_firmware_update_config,
+    },
+    {
+        .component = "switch",
+        .object_id = "console",
+        .format_config = mqtt_ha_format_console_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "time_source",
+        .format_config = mqtt_ha_format_time_source_config,
+    },
+    {
+        .component = "sensor",
+        .object_id = "wifi_drops",
+        .format_config = mqtt_ha_format_wifi_drops_config,
     },
 };
 

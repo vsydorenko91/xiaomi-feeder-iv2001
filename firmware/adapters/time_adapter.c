@@ -63,6 +63,26 @@ static port_err_t time_adapter_get_utc_epoch(int64_t *epoch_out)
     return PORT_OK;
 }
 
+static port_err_t time_adapter_set_utc_epoch(int64_t epoch)
+{
+    hal_rtc_time_t rtc;
+    uint16_t year;
+    uint8_t mon, day, hour, min, sec, wday;
+
+    epoch_calendar_from_epoch(epoch, &year, &mon, &day, &hour, &min, &sec, &wday);
+    if (year < TIME_RTC_MIN_YEAR) {
+        return PORT_ERR_INVALID_ARG;
+    }
+    rtc.rtc_year = (uint8_t)(year % 100u);
+    rtc.rtc_mon = mon;
+    rtc.rtc_day = day;
+    rtc.rtc_week = wday;
+    rtc.rtc_hour = hour;
+    rtc.rtc_min = min;
+    rtc.rtc_sec = sec;
+    return hal_rtc_set_time(&rtc) == HAL_RTC_STATUS_OK ? PORT_OK : PORT_ERR_IO;
+}
+
 static port_err_t time_adapter_request_sync(void)
 {
     if (s_sntp_started) {
@@ -125,6 +145,7 @@ static const time_port_t s_time_port = {
     .get_utc_epoch = time_adapter_get_utc_epoch,
     .request_sync = time_adapter_request_sync,
     .poll_sync = time_adapter_poll_sync,
+    .set_utc_epoch = time_adapter_set_utc_epoch,
 };
 
 const time_port_t *time_port_get(void)

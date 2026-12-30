@@ -47,6 +47,27 @@ SNTP — see SDK example `project/mt7682_hdk/apps/sntp_client`.
 - After power-on, RTC contents are unreliable until the first NTP success
   this boot; `time_sync_is_valid()` stays false until then.
 
+## Keeping the clock without internet (4.0-rc7)
+
+- **Resync keeps the clock.** While a periodic or reconnect resync runs, a
+  clock that was valid stays valid (`time_sync_is_valid()` is false only before
+  the first good time of a boot). Dropping it for the NTP round trip made every
+  day-keyed value read as day 0 (`today_g: 0` every 6 h).
+- **Last good time.** A valid clock is written to NVDM `time/last` at every
+  sync and hourly.
+- **RTC after a reboot.** At boot the RTC is trusted (source `rtc`) when it
+  reads at least 2026-01-01 and lies between `time/last` and 3 days after it.
+  A software reboot or OTA keeps the RTC running; a full power loss scrambles
+  it and fails that check. NTP still runs and takes over.
+- **Home Assistant clock.** `cmd/time` carries UTC epoch seconds (plain or
+  `{"epoch":N}`). It sets the RTC and makes the clock valid (source `ha`)
+  unless a fresh NTP sync (under 6 h) agrees within 120 s. Home Assistant
+  publishes it every 30 min and when the feeder comes online, so the feeder
+  keeps time with the LAN up and the internet down.
+- Retained `.../time_source`: `ntp`, `ha`, `rtc` or `none`.
+- **No clock at all.** After 12 h without a valid clock the scheduler feeds the
+  average slot amount every 24 h / enabled slots (see scheduler-engine).
+
 ## Time-unknown deferral
 
 Until the first successful NTP sync **since boot**:

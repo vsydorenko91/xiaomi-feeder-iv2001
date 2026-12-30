@@ -16,4 +16,12 @@ bool feed_overfill_should_skip_schedule(uint32_t now_ms);
 schedule_fire_result_t feed_schedule_precheck(uint32_t now_ms);
 schedule_fire_result_t feed_schedule_fire(uint8_t g, uint32_t now_ms);
 
+/* A scheduled feed with the bowl off is held and given when the bowl is back
+ * within this window, else dropped. */
+#define FEED_BOWL_RETRY_MS  (3u * 60u * 60u * 1000u)   /* [tune] */
+bool feed_bowl_missing(uint32_t now_ms);
+bool feed_bowl_pending(void);
+void feed_bowl_pending_poll(uint32_t now_ms);
+void feed_bowl_test_reset(void);
+
 #endif /* FEED_BOWL_H */

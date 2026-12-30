@@ -6,6 +6,10 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "web_admin.h"
+#include "feed_bowl.h"
+#include "remote_cli_gate.h"
+#include "mqtt_device_status.h"
 #include "app_log.h"
 #include "app.h"
 #include "problem.h"
@@ -687,6 +691,13 @@ static void app_button_handle_gesture(const button_gesture_event_t *ev)
         app_factory_reset_now();  /* recessed pin-hole: not blocked by child lock */
         return;
     }
+    if (ev->id == BUTTON_ID_RESET && ev->kind == BUTTON_GESTURE_SHORT) {
+        /* Short pin-hole press: forget Wi-Fi only and reboot into the setup
+         * AP; schedule, calibration and settings stay. */
+        app_log_info("app", "pin-hole: Wi-Fi setup");
+        (void)web_admin_run(WEB_ADMIN_REPROVISION, NULL, 0u);
+        return;
+    }
 
     if (s_asleep) {
         if (ev->id == BUTTON_ID_POWER) {
@@ -867,6 +878,9 @@ void app_dispatch(const app_event_t *ev)
         reboot_request_poll(ev->u.display_tick.now_ms);
         app_power_policy_poll(ev->u.display_tick.now_ms);
         mqtt_wifi_rssi_poll(ev->u.display_tick.now_ms, false);
+        remote_cli_gate_poll(ev->u.display_tick.now_ms);
+        feed_bowl_pending_poll(ev->u.display_tick.now_ms);
+        mqtt_device_status_poll(ev->u.display_tick.now_ms, false);
         app_heap_log_poll(ev->u.display_tick.now_ms);
         dispense_progress_poll();
         {

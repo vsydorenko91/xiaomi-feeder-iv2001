@@ -12,6 +12,7 @@
 #include "mqtt_config.h"
 #include "mqtt_outbox.h"
 #include "time_sync.h"
+#include "mqtt_time.h"
 
 #define TEST_EPOCH 1718841600LL
 
@@ -249,4 +250,109 @@ void test_time_sync_first_sync_in_progress_is_not_valid(void)
     time_sync_on_wifi_ready();
     TEST_ASSERT_TRUE(fake_time_port_sync_pending());
     TEST_ASSERT_FALSE(time_sync_is_valid());
+}
+
+#define TEST_EPOCH_2026 1798660000LL   /* 2026-12-30 */
+
+void test_time_sync_trusts_running_rtc_after_reboot(void)
+{
+    fake_time_port_reset();
+    fake_config_port_reset();
+    time_sync_test_reset();
+    /* last boot: NTP set the clock and it was saved */
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    fake_time_port_queue_sync_result(true, TEST_EPOCH_2026 - 600);
+    time_sync_poll(1000u);
+    /* reboot 10 min later, RTC kept running */
+    time_sync_test_reset();
+    fake_time_port_set_epoch(TEST_EPOCH_2026);
+
+    time_sync_init();
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+    TEST_ASSERT_EQUAL(TIME_SYNC_SOURCE_RTC, time_sync_source());
+    TEST_ASSERT_EQUAL_STRING("rtc", time_sync_source_wire());
+}
+
+void test_time_sync_rejects_rtc_without_known_good_time(void)
+{
+    fake_time_port_reset();
+    fake_config_port_reset();
+    time_sync_test_reset();
+    fake_time_port_set_epoch(2524608000LL);   /* scrambled RTC, year 2050 */
+
+    time_sync_init();
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+}
+
+void test_time_sync_ignores_rtc_power_on_default(void)
+{
+    fake_time_port_reset();
+    time_sync_test_reset();
+    fake_time_port_set_epoch(946684800LL);   /* 2000-01-01 */
+
+    time_sync_init();
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+    TEST_ASSERT_EQUAL_STRING("none", time_sync_source_wire());
+}
+
+void test_time_sync_external_clock_sets_time_when_unknown(void)
+{
+    int64_t epoch = 0;
+
+    fake_time_port_reset();
+    time_sync_test_reset();
+    time_sync_init();
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+
+    TEST_ASSERT_TRUE(time_sync_set_external(TEST_EPOCH_2026));
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+    TEST_ASSERT_EQUAL_STRING("ha", time_sync_source_wire());
+    TEST_ASSERT_TRUE(time_sync_get_utc_epoch(&epoch));
+    TEST_ASSERT_EQUAL_INT64(TEST_EPOCH_2026, epoch);
+}
+
+void test_time_sync_external_clock_rejects_bogus_epoch(void)
+{
+    fake_time_port_reset();
+    time_sync_test_reset();
+    time_sync_init();
+    TEST_ASSERT_FALSE(time_sync_set_external(12345));
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+}
+
+void test_time_sync_fresh_ntp_wins_over_close_external_clock(void)
+{
+    int64_t epoch = 0;
+
+    fake_time_port_reset();
+    time_sync_test_reset();
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    fake_time_port_queue_sync_result(true, TEST_EPOCH_2026);
+    time_sync_poll(1000u);
+    TEST_ASSERT_EQUAL_STRING("ntp", time_sync_source_wire());
+
+    TEST_ASSERT_TRUE(time_sync_set_external(TEST_EPOCH_2026 + 30));
+    TEST_ASSERT_EQUAL_STRING("ntp", time_sync_source_wire());
+    TEST_ASSERT_TRUE(time_sync_get_utc_epoch(&epoch));
+    TEST_ASSERT_EQUAL_INT64(TEST_EPOCH_2026, epoch);
+}
+
+void test_mqtt_time_accepts_plain_and_json_epoch(void)
+{
+    int64_t epoch = 0;
+
+    fake_time_port_reset();
+    time_sync_test_reset();
+    time_sync_init();
+    TEST_ASSERT_EQUAL(PORT_OK, mqtt_time_handle("1798660000", 10u));
+    TEST_ASSERT_TRUE(time_sync_get_utc_epoch(&epoch));
+    TEST_ASSERT_EQUAL_INT64(1798660000LL, epoch);
+
+    TEST_ASSERT_EQUAL(PORT_OK, mqtt_time_handle("{\"epoch\": 1798660600}", 21u));
+    TEST_ASSERT_TRUE(time_sync_get_utc_epoch(&epoch));
+    TEST_ASSERT_EQUAL_INT64(1798660600LL, epoch);
+
+    TEST_ASSERT_NOT_EQUAL(PORT_OK, mqtt_time_handle("soon", 4u));
 }

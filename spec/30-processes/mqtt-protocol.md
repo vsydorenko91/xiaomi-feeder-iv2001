@@ -1217,3 +1217,18 @@ not published directly from the OTA handler.
 The retained integer on `.../meals_today` counts meal starts. The non-retained
 `.../meal` event carries `{"event_type":"meal","grams":12,"duration_s":30}`.
 Both are discovered by Home Assistant. See [meal sessions](eaten-today.md#meal-sessions).
+
+
+## Device status, clock and firmware update (4.0-rc7)
+
+| Topic | Direction | Payload |
+|---|---|---|
+| `cmd/time` | HA → feeder | UTC epoch seconds, plain or `{"epoch":N}` |
+| `time_source` | feeder → HA, retained | `ntp`, `ha`, `rtc`, `none` |
+| `health` | feeder → HA, retained | `{"feeds_ok","feeds_failed","jams","mqtt_lost","boots","stalls","uptime_s"}` every 10 min or on change |
+| `cmd/console` / `console` | both | `ON` / `OFF` — remote console gate |
+| `ota/latest` | HA → feeder topic, retained | latest released version, e.g. `4.0-rc7` |
+
+HA discovery adds an `update` entity *Firmware*: installed version from the
+build, latest from `ota/latest`, progress from `ota/status`, install publishes
+`cmd/ota {"install":true}` (downloads from the `ota_base` folder).

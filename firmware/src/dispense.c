@@ -176,6 +176,16 @@ static void dispense_record_base(feed_record_t *r, dispense_source_t src, uint16
     r->bowl = true;
 }
 
+void dispense_record_skipped(dispense_source_t src, uint16_t want_g, const char *res)
+{
+    feed_record_t r;
+
+    dispense_record_base(&r, src, want_g);
+    (void)snprintf(r.res, sizeof(r.res), "%s", res != NULL ? res : "skipped");
+    r.bowl = strcmp(r.res, "no_bowl") != 0;
+    feed_history_add(&r);
+}
+
 void dispense_record_refused(dispense_source_t src, uint16_t want_g)
 {
     feed_record_t r;
@@ -223,7 +233,7 @@ static void dispense_note_bowl_at_start(void)
                         bowl_error_eval(cal, true, s_baseline_dg) == BOWL_ERROR_BOWL_MISSING);
     if (!s_bowl_at_start) {
         problem_raise(PROBLEM_BOWL_MISSING, NULL);
-        app_log_info("dispense", "bowl missing at start: dispensing anyway");
+        app_log_info("dispense", "bowl missing at start: dispensing on request");
     }
 }
 

@@ -24,6 +24,8 @@
 #include "mqtt_portion.h"
 #include "mqtt_power.h"
 #include "ota_base.h"
+#include "mqtt_time.h"
+#include "remote_cli_gate.h"
 #include "mqtt_schedule.h"
 #include "reboot_request.h"
 #include "schedule.h"
@@ -150,6 +152,12 @@ port_err_t app_cmd_dispatch(mqtt_route_kind_t route,
 
     case MQTT_ROUTE_CMD_OTA_BASE:
         return ota_base_handle(payload, len);
+
+    case MQTT_ROUTE_CMD_TIME:
+        return mqtt_time_handle(payload, len);
+
+    case MQTT_ROUTE_CMD_CONSOLE:
+        return remote_cli_gate_handle(payload, len);
 
     case MQTT_ROUTE_CMD_EATEN_RESET:
         eaten_today_reset();

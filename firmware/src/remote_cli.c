@@ -2,6 +2,7 @@
  * Remote telnet CLI — spec/30-processes/uart-console.md § Remote telnet console
  */
 
+#include "remote_cli_gate.h"
 #include "remote_cli.h"
 #include "remote_auth.h"
 
@@ -798,6 +799,15 @@ static void remote_cli_task(void *param)
                 if (s_suspended_for_ota) {
                     break;
                 }
+                continue;
+            }
+
+            if (!remote_cli_gate_open()) {
+                static const char msg[] =
+                    "Remote console is off. Turn on \"Remote console\" in Home Assistant.\r\n";
+
+                (void)send(client_fd, msg, sizeof(msg) - 1u, 0);
+                (void)close(client_fd);
                 continue;
             }
 
